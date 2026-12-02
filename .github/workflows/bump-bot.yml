@@ -1,0 +1,31 @@
+# bump-bot's own merge gate: bump-bot dogfoods merge-gate.yml the way an
+# adopter would, pinned by SHA. The gate that judges a PR is never the PR's
+# own copy of it. Bump the pin by hand when merge-gate.yml changes.
+#
+# The gate stays off until the BUMP_BOT_REVIEWER repo variable names the
+# reviewer App's bot login (e.g. my-app[bot]). Until then the job is
+# skipped and Dependabot PRs need a person, as before.
+
+name: bump-bot merge gate
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+  pull_request:
+    types: [synchronize, reopened]
+  schedule:
+    - cron: "23 * * * *" # a cooldown ends without an event
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gate:
+    if: vars.BUMP_BOT_REVIEWER != ''
+    uses: zero-dot-force/bump-bot/.github/workflows/merge-gate.yml@3cfd34ed3c0c176d8c6af395f3ede64a5f24b96e # main
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      reviewer: ${{ vars.BUMP_BOT_REVIEWER }}
+      breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}

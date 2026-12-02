@@ -49,17 +49,19 @@ jobs:
       contents: write
       pull-requests: write
     with:
-      reviewer: bump-bot[bot]
+      reviewer: ${{ vars.BUMP_BOT_REVIEWER }} # your reviewer App, e.g. my-app[bot]
       breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}
 ```
 
 | Input | Default | |
 |---|---|---|
-| `reviewer` | (required) | The login whose approval counts. |
+| `reviewer` | (required) | The login whose approval counts: the bot login of the reviewer App you install. The name `bump-bot` on GitHub Apps belongs to someone else, so don't use `bump-bot[bot]`. |
 | `cooldowns` | `patch=3 minor=7 major=14 github_actions=14` | Days a PR stays open before it can merge, by update type and by Dependabot ecosystem (from the branch name). The longer one wins. An update type with no entry never merges. |
 | `breaker` | `off` | Anything but `off` stops merges and turns off auto-merge the gate turned on. |
 | `merge_method` | `rebase` | `rebase`, `squash` or `merge`. |
 | `dependency_review` | `true` | Needs the dependency graph. |
+
+bump-bot runs its own gate with [`bump-bot.yml`](.github/workflows/bump-bot.yml), pinned by SHA like any caller. It's skipped until the `BUMP_BOT_REVIEWER` repo variable is set.
 
 The cooldown counts from when Dependabot opened the PR. Dependabot's own `cooldown` setting delays the PR itself, so a release's total age before it merges is the two added together.
 

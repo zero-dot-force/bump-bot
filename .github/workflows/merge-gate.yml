@@ -31,7 +31,7 @@ on:
   workflow_call:
     inputs:
       reviewer:
-        description: "The login whose approval counts, e.g. bump-bot[bot]."
+        description: "The login whose approval counts: your reviewer App's bot login, e.g. my-app[bot]."
         type: string
         required: true
       cooldowns:
