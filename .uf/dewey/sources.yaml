@@ -1,0 +1,11 @@
+# Dewey content sources
+# Each source provides documents for the knowledge graph index.
+
+sources:
+  - id: disk-local
+    type: disk
+    name: local
+    config:
+      path: "."
+      # ignore: [pattern1, pattern2]  # additional patterns beyond .gitignore
+      # recursive: true               # set false to index only top-level files
