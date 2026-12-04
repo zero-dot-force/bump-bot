@@ -170,6 +170,32 @@ if evidence 7 && ev | grep -q 'Provenance: passed. Tag v7.0.1 of actions/checkou
 else fail "evidence: actions update"; fi
 
 reset; actions_fixture
+printf 'same\n' >"$t/pkg/$OLD/README.md"; cp "$t/pkg/$OLD/README.md" "$t/pkg/$NEW/README.md"
+printf 'old\n' >"$t/pkg/$OLD/src/with space.ts"; printf 'new\n' >"$t/pkg/$NEW/src/with space.ts"
+printf 'gone\n' >"$t/pkg/$OLD/src/removed.ts"
+if evidence 7 && ev | grep -qF -- '+++ b/src/with space.ts' && ev | grep -qF -- '--- a/src/removed.ts' &&
+  ! ev | grep -qF 'README.md'; then
+  ok "evidence: changed, removed and spaced file names are diffed; unchanged files are left out"
+else fail "evidence: package file changes"; fi
+
+reset; actions_fixture
+{ echo 'diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml'
+  for i in $(seq 1 11); do
+    o=$(printf '%040d' "$i"); w=$(printf '%039d9' "$i")
+    echo "-      - uses: o$i/a@$o # v1"; echo "+      - uses: o$i/a@$w # v2"
+  done; } >"$t/api/pr-diff-7"
+if evidence 7 && [ "$(ev | grep -o '^## Package [0-9]*' | awk '{print $3}' | tr '\n' ' ')" = "1 2 3 4 5 6 7 8 9 10 11 " ]; then
+  ok "evidence: ten or more packages stay in numeric order"
+else ev | grep '^## Package' >>"$t/out"; fail "evidence: package order"; fi
+
+# The reviewer reads Dependabot's metadata with the merge gate's own lines.
+gate_lines=$(grep -E "^ *(meta=\\\$\(awk|deps=\\\$\(yq)" "$here/../.github/workflows/merge-gate.yml" | sed 's/^ *//')
+ev_lines=$(grep -E "^ *(meta=\\\$\(awk|deps=\\\$\(yq)" "$scripts/evidence.sh" | sed 's/^ *//')
+if [ -n "$gate_lines" ] && [ "$gate_lines" = "$ev_lines" ]; then
+  ok "evidence: Dependabot metadata is parsed exactly as the merge gate parses it"
+else printf 'gate:\n%s\nevidence:\n%s\n' "$gate_lines" "$ev_lines" >"$t/out"; fail "evidence: metadata parsing drifted from the merge gate"; fi
+
+reset; actions_fixture
 printf '%s\trefs/tags/v7.0.1\n' 9999999999999999999999999999999999999999 >"$t/tags/actions_checkout"
 if evidence 7 && ev | grep -q 'Provenance: FAILED. Tag v7.0.1 of actions/checkout is commit 9999'; then
   ok "evidence: a tag that isn't the pinned commit fails provenance"

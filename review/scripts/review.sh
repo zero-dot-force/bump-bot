@@ -8,7 +8,6 @@
 set -euo pipefail
 : "${REPO:?}" "${REVIEWER:?}" "${MODE:?}"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/bump-bot-review
 
 prs=$(bash "$here/select.sh")
 if [ -z "$prs" ]; then
@@ -16,8 +15,15 @@ if [ -z "$prs" ]; then
   exit 0
 fi
 
-rm -rf "$root"
-mkdir -p "$root"
+# A fresh work root: RUNNER_TEMP is private to the job; anywhere else, a
+# new mktemp directory, never a fixed shared path.
+if [ -n "${RUNNER_TEMP:-}" ]; then
+  root=$RUNNER_TEMP/bump-bot-review
+  rm -rf "$root"
+  mkdir -p "$root"
+else
+  root=$(mktemp -d)
+fi
 clone=$root/clone
 gh repo clone "$REPO" "$clone" -- --depth 1 --quiet
 

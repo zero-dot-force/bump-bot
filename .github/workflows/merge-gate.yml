@@ -146,6 +146,8 @@ jobs:
           [ "$others" = 0 ] || no+=("$others commit(s) aren't Dependabot's own verified commits")
 
           # 2. The update type, from the metadata block in the head commit.
+          # review/scripts/evidence.sh reads it with these same lines; keep
+          # them identical (scripts/test-review.sh checks).
           msg=$(jq -r --arg s "$head_sha" '.[] | select(.sha == $s) | .message' <<<"$commits")
           meta=$(awk '/^---$/ {on = 1; next} /^\.\.\.$/ {on = 0} on' <<<"$msg")
           deps='[]'

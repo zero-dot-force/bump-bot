@@ -10,7 +10,7 @@ bump-bot is a [Zero Dot Force](https://github.com/zero-dot-force) tool. The desi
 - **Watcher, responder and postmortem** find a bad version after it merges, revert and contain it, and turn the miss into a fixture.
 - **Red team** keeps adding adversarial fixtures and runs game days.
 
-The merge gate is built, and the reviewer runs in shadow mode. The other agents aren't built yet.
+The merge gate is built. The reviewer is built with only a shadow mode, which posts its verdict as a comment and approves nothing. No caller runs it yet. The other agents aren't built yet.
 
 ## Merge gate
 
@@ -44,7 +44,7 @@ permissions: {}
 
 jobs:
   gate:
-    uses: zero-dot-force/bump-bot/.github/workflows/merge-gate.yml@<sha> # main
+    uses: zero-dot-force/bump-bot/.github/workflows/merge-gate.yml@<sha> # <tag>
     permissions:
       contents: write
       pull-requests: write
@@ -78,9 +78,23 @@ The breaker is an Actions variable, `BUMP_BOT_BREAKER`, set on the org or the re
 3. **Post.** In `shadow` mode, the only mode so far, the verdict is posted as a COMMENT review on the head commit. It approves nothing, and the merge gate ignores it.
 
 ```yaml
+name: bump-bot reviewer
+
+on:
+  schedule:
+    - cron: "41 * * * *" # hourly; a review needs no event
+  workflow_dispatch:
+
+permissions: {} # everything goes through the App token
+
+concurrency:
+  group: bump-bot-reviewer-my-repo # one run per target repo at a time
+  cancel-in-progress: false
+
 jobs:
   review:
     runs-on: ubuntu-latest
+    timeout-minutes: 60 # each PR's model run has its own 10-minute limit
     environment: bump-bot # holds the reviewer App's key
     steps:
       - id: app
@@ -90,13 +104,15 @@ jobs:
           private-key: ${{ secrets.BUMP_BOT_APP_KEY }}
           owner: my-org
           repositories: my-repo
-      - uses: zero-dot-force/bump-bot/review@<sha> # main
+      - uses: zero-dot-force/bump-bot/review@<sha> # <tag>
         with:
           repository: my-org/my-repo
           github-token: ${{ steps.app.outputs.token }}
           reviewer: ${{ steps.app.outputs.app-slug }}[bot]
           opencode-config: ${{ secrets.OPENCODE_CONFIG_CONTENT }}
 ```
+
+The App needs pull requests write (to post reviews), contents read and checks read on the target repo.
 
 `opencode-config` is a full opencode config (provider, model, API key), as gaze's AI report takes it. It reaches only the opencode run.
 

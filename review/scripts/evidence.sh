@@ -66,7 +66,9 @@ case $eco in
   *) skip "ecosystem '${eco:-unknown}' isn't supported yet" ;;
 esac
 
-# Dependabot's metadata block in the head commit, as the merge gate reads it.
+# Dependabot's metadata block in the head commit. These lines are the merge
+# gate's own (.github/workflows/merge-gate.yml, step 2), kept identical so
+# the two agree; scripts/test-review.sh fails if they drift.
 msg=$(gh api "repos/$REPO/commits/$head_sha" --jq .commit.message)
 meta=$(awk '/^---$/ {on = 1; next} /^\.\.\.$/ {on = 0} on' <<<"$msg")
 deps='[]'
@@ -116,23 +118,29 @@ mkdir -p "$S"
 # this budget, and the reviewer is told so.
 pkg_diff() {
   local old=$1 new=$2 bulky='(^|/)(dist|node_modules|vendor|testdata)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
-  (cd "$old" && find . -type f | sed 's|^\./||') >"$WORK/files.old"
-  (cd "$new" && find . -type f | sed 's|^\./||') >"$WORK/files.new"
-  sort -u "$WORK/files.old" "$WORK/files.new" >"$WORK/files.all"
+  # One checksum pass per tree, so only changed files cost a process each.
+  # cksum prints "CRC SIZE ./PATH"; the path keeps any spaces it has.
+  (cd "$old" && find . -type f -exec cksum {} +) | sed 's| \./| |' >"$WORK/sums.old"
+  (cd "$new" && find . -type f -exec cksum {} +) | sed 's| \./| |' >"$WORK/sums.new"
+  awk '
+    { sum = $1 " " $2; sub(/^[^ ]+ [^ ]+ /, ""); }
+    FNR == NR { old[$0] = sum; next }
+    { if (!($0 in old) || old[$0] != sum) print; seen[$0] = 1 }
+    END { for (f in old) if (!(f in seen)) print f }
+  ' "$WORK/sums.old" "$WORK/sums.new" | LC_ALL=C sort >"$WORK/files.changed"
   : >"$WORK/pkg.src.diff"
   : >"$WORK/pkg.bulky.stat"
-  local f
+  local f a b
+  { grep -E "$bulky" "$WORK/files.changed" || true; } >"$WORK/files.bulky"
+  { grep -vE "$bulky" "$WORK/files.changed" || true; } >"$WORK/files.src"
   while IFS= read -r f; do
-    if cmp -s "$old/$f" "$new/$f"; then continue; fi
-    if grep -Eq "$bulky" <<<"$f"; then
-      local a b
-      a=$( [ -f "$old/$f" ] && wc -l <"$old/$f" | tr -d ' ' || echo 0)
-      b=$( [ -f "$new/$f" ] && wc -l <"$new/$f" | tr -d ' ' || echo 0)
-      echo "$f: $a → $b lines" >>"$WORK/pkg.bulky.stat"
-    else
-      diff -uN --label "a/$f" --label "b/$f" "$old/$f" "$new/$f" 2>/dev/null >>"$WORK/pkg.src.diff" || true
-    fi
-  done <"$WORK/files.all"
+    a=$( [ -f "$old/$f" ] && wc -l <"$old/$f" | tr -d ' ' || echo 0)
+    b=$( [ -f "$new/$f" ] && wc -l <"$new/$f" | tr -d ' ' || echo 0)
+    echo "$f: $a → $b lines" >>"$WORK/pkg.bulky.stat"
+  done <"$WORK/files.bulky"
+  while IFS= read -r f; do
+    diff -uN --label "a/$f" --label "b/$f" "$old/$f" "$new/$f" 2>/dev/null >>"$WORK/pkg.src.diff" || true
+  done <"$WORK/files.src"
   echo "### Source diff"
   echo
   if [ -s "$WORK/pkg.src.diff" ]; then
@@ -217,7 +225,7 @@ if [ "$eco" = github_actions ]; then
       fi
       echo
       usage_section "$owner_repo"
-    } >"$S/4-pkg-$n.md"
+    } >"$S/4-pkg-$(printf %03d "$n").md"
   done 3<"$WORK/actions"
 fi
 
@@ -256,14 +264,14 @@ if [ "$eco" = go_modules ]; then
       fi
       echo
       usage_section "$mod"
-    } >"$S/4-pkg-$n.md"
+    } >"$S/4-pkg-$(printf %03d "$n").md"
   done 3<"$WORK/modlist"
 fi
 
 if [ "$n" = 0 ]; then
-  echo "## Packages" >"$S/4-pkg-0.md"
-  echo >>"$S/4-pkg-0.md"
-  echo "MISSING: no changed $eco dependency could be read from the PR diff, so no package was reviewed." >>"$S/4-pkg-0.md"
+  echo "## Packages" >"$S/4-pkg-000.md"
+  echo >>"$S/4-pkg-000.md"
+  echo "MISSING: no changed $eco dependency could be read from the PR diff, so no package was reviewed." >>"$S/4-pkg-000.md"
 fi
 
 # Join the sections, then hold the total to the budget. The facts and the
