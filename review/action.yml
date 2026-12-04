@@ -1,0 +1,67 @@
+name: bump-bot reviewer
+description: >-
+  Reviews the open Dependabot PRs in one repository: gathers evidence from the
+  published packages, runs the bump-bot-reviewer opencode agent with no tools,
+  and posts its verdict. In shadow mode the review is a COMMENT that counts
+  for nothing.
+
+inputs:
+  repository:
+    description: The repository to review, as owner/name.
+    required: true
+  github-token:
+    description: >-
+      A token for the reviewer's identity (a GitHub App installation token),
+      with contents read and pull requests write on the repository. Reviews
+      are posted as this identity.
+    required: true
+  reviewer:
+    description: The reviewer identity's login, e.g. my-app[bot]. A PR whose head commit it already reviewed is skipped.
+    required: true
+  opencode-config:
+    description: >-
+      Full strict-JSON opencode config (provider, model, literal API key),
+      exported verbatim as OPENCODE_CONFIG_CONTENT for the opencode run only.
+    required: true
+  mode:
+    description: shadow (a COMMENT review that counts for nothing). The only mode so far.
+    required: false
+    default: shadow
+  pr:
+    description: Review only this PR number. Empty reviews every open Dependabot PR that needs it.
+    required: false
+    default: ""
+  model:
+    description: Optional model override (provider/model). Empty uses the config's model.
+    required: false
+    default: ""
+  opencode-version:
+    description: opencode-ai npm version to install.
+    required: false
+    default: "1.19.0"
+  timeout-seconds:
+    description: Time limit for one opencode run.
+    required: false
+    default: "600"
+
+runs:
+  using: composite
+  steps:
+    - name: Install opencode
+      shell: bash
+      env:
+        OPENCODE_RELEASE: ${{ inputs.opencode-version }}
+      run: npm install -g --silent opencode-ai@"$OPENCODE_RELEASE"
+
+    - name: Review
+      shell: bash
+      env:
+        REPO: ${{ inputs.repository }}
+        REVIEWER: ${{ inputs.reviewer }}
+        MODE: ${{ inputs.mode }}
+        PR: ${{ inputs.pr }}
+        MODEL: ${{ inputs.model }}
+        TIMEOUT: ${{ inputs.timeout-seconds }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        OPENCODE_CONFIG_CONTENT: ${{ inputs.opencode-config }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/review.sh"

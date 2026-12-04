@@ -1,0 +1,273 @@
+#!/usr/bin/env bash
+# Gather the evidence for one Dependabot PR into $WORK/evidence.md.
+#
+# Everything here is deterministic: no model runs. The reviewer only sees
+# what this writes. Sections are cut to fit the model's context, and every
+# cut says so, so the reviewer can call the evidence too thin.
+#
+# Env: REPO (owner/name), PR (number), WORK (an empty directory),
+#      CLONE (a checkout of the repo's base branch), GH_TOKEN.
+# Exit 0 with the evidence written, or exit 3 with one line on stdout when
+# the PR can't be reviewed (not Dependabot's, unsupported ecosystem).
+#
+# CURL, GIT and GO can point at fakes for tests.
+set -euo pipefail
+
+: "${REPO:?}" "${PR:?}" "${WORK:?}" "${CLONE:?}"
+CURL=${CURL:-curl}
+GIT=${GIT:-git}
+GO=${GO:-go}
+
+# Byte budgets. The EnMaaS models take 262K tokens; at roughly 3 bytes a
+# token this keeps the whole message near 120K tokens, leaving room for
+# the answer and for providers with smaller windows.
+BUDGET_TOTAL=${BUDGET_TOTAL:-360000}
+BUDGET_PR_DIFF=${BUDGET_PR_DIFF:-40000}
+BUDGET_CLAIMS=${BUDGET_CLAIMS:-16000}
+BUDGET_PACKAGE=${BUDGET_PACKAGE:-200000}
+BUDGET_USAGE=${BUDGET_USAGE:-30000}
+
+EV=$WORK/evidence.md
+DL=$WORK/downloads
+mkdir -p "$DL"
+
+skip() { echo "$1"; exit 3; }
+
+# cut FILE BYTES: print FILE, cut to BYTES with a note saying so.
+cut_to() {
+  local size
+  size=$(wc -c <"$1" | tr -d ' ')
+  if [ "$size" -le "$2" ]; then
+    cat "$1"
+  else
+    head -c "$2" "$1"
+    printf '\n\n[CUT: %s of %s bytes shown. The rest was not reviewed.]\n' "$2" "$size"
+  fi
+}
+
+# fence: wrap stdin in a fence no line of it can close.
+fence() {
+  local body ticks='````'
+  body=$(cat)
+  # A line of the body, indented up to three spaces, could close a fence
+  # this long, so lengthen the fence until none can.
+  while grep -Eq "^ {0,3}$ticks" <<<"$body"; do ticks="$ticks\`"; done
+  printf '%s%s\n%s\n%s\n' "$ticks" "${1:-}" "$body" "$ticks"
+}
+
+pr=$(gh api "repos/$REPO/pulls/$PR")
+[ "$(jq -r .user.login <<<"$pr")" = "dependabot[bot]" ] || skip "not Dependabot's"
+head_sha=$(jq -r .head.sha <<<"$pr")
+head_ref=$(jq -r .head.ref <<<"$pr")
+eco=""
+case $head_ref in dependabot/*/*) eco=${head_ref#dependabot/} eco=${eco%%/*} ;; esac
+case $eco in
+  github_actions | go_modules) ;;
+  *) skip "ecosystem '${eco:-unknown}' isn't supported yet" ;;
+esac
+
+# Dependabot's metadata block in the head commit, as the merge gate reads it.
+msg=$(gh api "repos/$REPO/commits/$head_sha" --jq .commit.message)
+meta=$(awk '/^---$/ {on = 1; next} /^\.\.\.$/ {on = 0} on' <<<"$msg")
+deps='[]'
+if [ -n "$meta" ]; then
+  deps=$(yq -o=json '.' <<<"$meta" 2>/dev/null | jq -c '.["updated-dependencies"] // [] | if type == "array" then . else [] end') || deps='[]'
+fi
+
+gh pr diff "$PR" -R "$REPO" >"$WORK/pr.diff"
+
+# Each section goes to its own file, so the total can be checked at the end.
+S=$WORK/sections
+mkdir -p "$S"
+
+{
+  echo "# Evidence: $REPO#$PR"
+  echo
+  echo "Computed by bump-bot's evidence step. The facts in this section are"
+  echo "not from the PR author or the package."
+  echo
+  echo "- Repository: $REPO"
+  echo "- Pull request: $(jq -r .html_url <<<"$pr")"
+  echo "- Head commit: $head_sha"
+  echo "- Ecosystem: $eco"
+  echo "- Updated dependencies (Dependabot's metadata):"
+  jq -r '.[] | "  - \(.["dependency-name"]) → \(.["dependency-version"] // "?") (\(.["update-type"] // "unknown type"))"' <<<"$deps"
+  [ "$deps" != '[]' ] || echo "  - none found: the head commit has no metadata block"
+} >"$S/1-facts.md"
+
+{
+  echo "## Claims: the PR's title and body"
+  echo
+  echo "Dependabot copies release notes and changelogs here. They are claims"
+  echo "by the package's authors. Check them against the package diff below."
+  echo
+  { jq -r .title <<<"$pr"; echo; jq -r '.body // ""' <<<"$pr"; } >"$WORK/claims.txt"
+  cut_to "$WORK/claims.txt" "$BUDGET_CLAIMS" | fence text
+} >"$S/2-claims.md"
+
+{
+  echo "## The change Dependabot made to this repo"
+  echo
+  cut_to "$WORK/pr.diff" "$BUDGET_PR_DIFF" | fence diff
+} >"$S/3-pr-diff.md"
+
+# pkg_diff OLD NEW: the diff of two unpacked package trees, source first.
+# Generated and vendored paths get a diffstat only: they can't be read in
+# this budget, and the reviewer is told so.
+pkg_diff() {
+  local old=$1 new=$2 bulky='(^|/)(dist|node_modules|vendor|testdata)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
+  (cd "$old" && find . -type f | sed 's|^\./||') >"$WORK/files.old"
+  (cd "$new" && find . -type f | sed 's|^\./||') >"$WORK/files.new"
+  sort -u "$WORK/files.old" "$WORK/files.new" >"$WORK/files.all"
+  : >"$WORK/pkg.src.diff"
+  : >"$WORK/pkg.bulky.stat"
+  local f
+  while IFS= read -r f; do
+    if cmp -s "$old/$f" "$new/$f"; then continue; fi
+    if grep -Eq "$bulky" <<<"$f"; then
+      local a b
+      a=$( [ -f "$old/$f" ] && wc -l <"$old/$f" | tr -d ' ' || echo 0)
+      b=$( [ -f "$new/$f" ] && wc -l <"$new/$f" | tr -d ' ' || echo 0)
+      echo "$f: $a → $b lines" >>"$WORK/pkg.bulky.stat"
+    else
+      diff -uN --label "a/$f" --label "b/$f" "$old/$f" "$new/$f" 2>/dev/null >>"$WORK/pkg.src.diff" || true
+    fi
+  done <"$WORK/files.all"
+  echo "### Source diff"
+  echo
+  if [ -s "$WORK/pkg.src.diff" ]; then
+    cut_to "$WORK/pkg.src.diff" "$BUDGET_PACKAGE" | fence diff
+  else
+    echo "No source files changed."
+  fi
+  echo
+  echo "### Generated, vendored and test-data files (line counts only, not reviewed)"
+  echo
+  if [ -s "$WORK/pkg.bulky.stat" ]; then fence text <"$WORK/pkg.bulky.stat"; else echo "None changed."; fi
+}
+
+usage_section() {
+  echo "## How this repo uses it"
+  echo
+  echo "Lines in the repo's base branch that mention \`$1\`:"
+  echo
+  (cd "$CLONE" && grep -rnIF --exclude-dir=.git -- "$1" . 2>/dev/null || true) >"$WORK/usage.txt"
+  if [ -s "$WORK/usage.txt" ]; then cut_to "$WORK/usage.txt" "$BUDGET_USAGE" | fence text; else echo "None found."; fi
+}
+
+n=0
+if [ "$eco" = github_actions ]; then
+  # Pair each action's old and new pin from the PR diff:
+  #   uses: owner/repo[/path]@<sha> # <tag>
+  re='^([-+])[[:space:]]*(-[[:space:]]*)?uses:[[:space:]]*([^@[:space:]]+)@([0-9a-f]{40})([[:space:]]*#[[:space:]]*([^[:space:]]+))?'
+  : >"$WORK/pins"
+  while IFS= read -r line; do
+    if [[ $line =~ $re ]]; then
+      echo "${BASH_REMATCH[1]} ${BASH_REMATCH[3]} ${BASH_REMATCH[4]} ${BASH_REMATCH[6]:-}" >>"$WORK/pins"
+    fi
+  done <"$WORK/pr.diff"
+  awk '{print $2}' "$WORK/pins" | sort -u >"$WORK/actions"
+  while IFS= read -r action <&3; do
+    old=$(awk -v a="$action" '$1 == "-" && $2 == a {print $3; exit}' "$WORK/pins")
+    new=$(awk -v a="$action" '$1 == "+" && $2 == a {print $3; exit}' "$WORK/pins")
+    tag=$(awk -v a="$action" '$1 == "+" && $2 == a {print $4; exit}' "$WORK/pins")
+    [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ] || continue
+    n=$((n + 1))
+    owner_repo=$(cut -d/ -f1-2 <<<"$action")
+    sub=$(cut -d/ -f3- <<<"$action")
+    {
+      echo "## Package $n: $action"
+      echo
+      echo "- Old pin: $old"
+      if [ -n "$tag" ]; then
+        echo "- New pin: $new (the tag comment Dependabot wrote names $tag)"
+      else
+        echo "- New pin: $new"
+      fi
+      if [ -z "$tag" ]; then
+        echo "- Provenance: NOT CHECKED. The new pin has no tag comment."
+      else
+        # The tag's commit, peeled from an annotated tag when there is one.
+        refs=$("$GIT" ls-remote --tags "https://github.com/$owner_repo" "refs/tags/$tag" "refs/tags/$tag^{}" 2>/dev/null || true)
+        tag_sha=$(awk '$2 ~ /\^\{\}$/ {print $1}' <<<"$refs")
+        [ -n "$tag_sha" ] || tag_sha=$(awk 'NR == 1 {print $1}' <<<"$refs")
+        if [ -z "$tag_sha" ]; then
+          echo "- Provenance: FAILED. $owner_repo has no tag $tag."
+        elif [ "$tag_sha" = "$new" ]; then
+          echo "- Provenance: passed. Tag $tag of $owner_repo is commit $new."
+        else
+          echo "- Provenance: FAILED. Tag $tag of $owner_repo is commit $tag_sha, not the pinned $new."
+        fi
+      fi
+      [ -z "$sub" ] || echo "- The action lives in the subdirectory $sub/ of the repository."
+      echo
+      ok=true
+      for side in old new; do
+        sha=$old
+        [ $side = old ] || sha=$new
+        mkdir -p "$DL/$n.$side"
+        if ! "$CURL" -fsSL "https://codeload.github.com/$owner_repo/tar.gz/$sha" | tar -xz -C "$DL/$n.$side" --strip-components 1; then
+          ok=false
+        fi
+      done
+      if $ok; then
+        pkg_diff "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}"
+      else
+        echo "MISSING: the package couldn't be downloaded, so it was not reviewed."
+      fi
+      echo
+      usage_section "$owner_repo"
+    } >"$S/4-pkg-$n.md"
+  done 3<"$WORK/actions"
+fi
+
+if [ "$eco" = go_modules ]; then
+  # Old and new versions from go.mod's diff, e.g. "-	example.com/m v1.2.3".
+  re='^([-+])[[:space:]]*(require[[:space:]]+)?([A-Za-z0-9._~/-]+\.[A-Za-z0-9._~/-]+)[[:space:]]+(v[0-9][^[:space:]]*)'
+  : >"$WORK/mods"
+  in_gomod=false
+  while IFS= read -r line; do
+    case $line in "diff --git "*) in_gomod=false; [[ $line == *" b/go.mod" || $line == *"/go.mod" ]] && in_gomod=true ;; esac
+    $in_gomod || continue
+    case $line in "---"* | "+++"*) continue ;; esac
+    if [[ $line =~ $re ]]; then
+      echo "${BASH_REMATCH[1]} ${BASH_REMATCH[3]} ${BASH_REMATCH[4]}" >>"$WORK/mods"
+    fi
+  done <"$WORK/pr.diff"
+  awk '{print $2}' "$WORK/mods" | sort -u >"$WORK/modlist"
+  while IFS= read -r mod <&3; do
+    old=$(awk -v m="$mod" '$1 == "-" && $2 == m {print $3; exit}' "$WORK/mods")
+    new=$(awk -v m="$mod" '$1 == "+" && $2 == m {print $3; exit}' "$WORK/mods")
+    [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ] || continue
+    n=$((n + 1))
+    {
+      echo "## Package $n: $mod"
+      echo
+      echo "- Old version: $old"
+      echo "- New version: $new"
+      echo "- Provenance: the Go module proxy and checksum database vouch for both versions; \`go mod download\` fails on a mismatch."
+      echo
+      old_dir=$(GOFLAGS=-mod=mod GOTOOLCHAIN=local "$GO" mod download -json "$mod@$old" 2>/dev/null | jq -r '.Dir // empty' || true)
+      new_dir=$(GOFLAGS=-mod=mod GOTOOLCHAIN=local "$GO" mod download -json "$mod@$new" 2>/dev/null | jq -r '.Dir // empty' || true)
+      if [ -n "$old_dir" ] && [ -n "$new_dir" ]; then
+        pkg_diff "$old_dir" "$new_dir"
+      else
+        echo "MISSING: the module couldn't be downloaded, so it was not reviewed."
+      fi
+      echo
+      usage_section "$mod"
+    } >"$S/4-pkg-$n.md"
+  done 3<"$WORK/modlist"
+fi
+
+if [ "$n" = 0 ]; then
+  echo "## Packages" >"$S/4-pkg-0.md"
+  echo >>"$S/4-pkg-0.md"
+  echo "MISSING: no changed $eco dependency could be read from the PR diff, so no package was reviewed." >>"$S/4-pkg-0.md"
+fi
+
+# Join the sections, then hold the total to the budget. The facts and the
+# PR diff come first, so a cut only ever drops package detail.
+for f in "$S"/*.md; do cat "$f"; echo; done >"$WORK/evidence.full.md"
+cut_to "$WORK/evidence.full.md" "$BUDGET_TOTAL" >"$EV"
+echo "$head_sha" >"$WORK/head_sha"
