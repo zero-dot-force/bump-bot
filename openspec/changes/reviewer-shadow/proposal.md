@@ -55,3 +55,9 @@ Each run writes a step summary; each verdict carries findings with severity and 
 **Assessment**: PASS
 
 The scripts run in isolation against fake `gh`, `git`, `curl`, `go` and `opencode`, with no network or model. Coverage strategy is in design.md.
+
+### V. Security by Default
+
+**Assessment**: PASS
+
+Supply-chain integrity: action pins and Go modules are verified at their source — a tag must peel to the pinned commit, and the module proxy and checksum database vouch for both versions. The workflow's own actions are pinned by commit SHA. Input validation: Dependabot's metadata and the PR diff are parsed with fixed schemas, the model name is checked before it reaches a command line, and evidence enters the prompt fenced with a byte budget per section, every cut marked. Least privilege: the agent runs with every tool denied (`"*": deny`) and no GitHub or Actions token in reach (`env -u` strips them from its environment); the App needs only pull-requests write and contents read. The known trade-off — prompt injection through the reviewed package's text — is accepted for shadow mode, where a verdict changes nothing; live mode must not ship before evals cover injection (design.md).
