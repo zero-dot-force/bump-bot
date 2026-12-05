@@ -10,7 +10,7 @@ bump-bot is a [Zero Dot Force](https://github.com/zero-dot-force) tool. The desi
 - **Watcher, responder and postmortem** find a bad version after it merges, revert and contain it, and turn the miss into a fixture.
 - **Red team** keeps adding adversarial fixtures and runs game days.
 
-The merge gate is built. The agents aren't yet.
+The merge gate is built. The reviewer is built with only a shadow mode, which posts its verdict as a comment and approves nothing. No caller runs it yet. The other agents aren't built yet.
 
 ## Merge gate
 
@@ -44,7 +44,7 @@ permissions: {}
 
 jobs:
   gate:
-    uses: zero-dot-force/bump-bot/.github/workflows/merge-gate.yml@<sha> # main
+    uses: zero-dot-force/bump-bot/.github/workflows/merge-gate.yml@<sha> # <tag>
     permissions:
       contents: write
       pull-requests: write
@@ -69,17 +69,65 @@ The cooldown counts from when Dependabot opened the PR. Dependabot's own `cooldo
 
 The breaker is an Actions variable, `BUMP_BOT_BREAKER`, set on the org or the repo. Unset or `off`, merges go ahead. Anything else (the responder sets it to the incident's URL) stops them everywhere the variable reaches, and the next gate run turns off any auto-merge it had turned on.
 
+## Reviewer
+
+[`review`](review/action.yml) is a composite action that reviews the open Dependabot PRs in one repository. For each PR that its identity hasn't reviewed at the current head:
+
+1. **Evidence**, with no model involved. It reads Dependabot's metadata and the PR diff, downloads the old and new published package and diffs them, checks that each new action pin is the commit of the tag it names, and finds where the repo uses the dependency. Generated and vendored files get line counts only. Each section has a size budget, and a cut says so. Supported ecosystems: `github_actions` and `go_modules`. Other PRs are skipped.
+2. **Verdict.** opencode runs the `bump-bot.review` command with the [`bump-bot-reviewer`](review/opencode/agents/bump-bot-reviewer.md) agent in a fresh directory that holds only the agent, the command and the evidence. The agent denies every tool, and the run gets no GitHub token. The answer must be a Divisor persona verdict (`unbound-force/unbound-force` `.uf/schemas/review-verdict/v2.0.0`, `personaVerdict`). A run fails if a tool ran, the stream had an error, or there's no answer. An answer that isn't a valid verdict gets one retry in the same session.
+3. **Post.** In `shadow` mode, the only mode so far, the verdict is posted as a COMMENT review on the head commit. It approves nothing, and the merge gate ignores it.
+
+```yaml
+name: bump-bot reviewer
+
+on:
+  schedule:
+    - cron: "41 * * * *" # hourly; a review needs no event
+  workflow_dispatch:
+
+permissions: {} # everything goes through the App token
+
+concurrency:
+  group: bump-bot-reviewer-my-repo # one run per target repo at a time
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # each PR's model run has its own 10-minute limit
+    environment: bump-bot # holds the reviewer App's key
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.BUMP_BOT_APP_ID }}
+          private-key: ${{ secrets.BUMP_BOT_APP_KEY }}
+          owner: my-org
+          repositories: my-repo
+      - uses: zero-dot-force/bump-bot/review@<sha> # <tag>
+        with:
+          repository: my-org/my-repo
+          github-token: ${{ steps.app.outputs.token }}
+          reviewer: ${{ steps.app.outputs.app-slug }}[bot]
+          opencode-config: ${{ secrets.OPENCODE_CONFIG_CONTENT }}
+```
+
+The App needs pull requests write (to post reviews), contents read and checks read on the target repo.
+
+`opencode-config` is a full opencode config (provider, model, API key), as gaze's AI report takes it. It reaches only the opencode run.
+
 ## Development
 
 Tools are pinned in `mise.toml`.
 
 ```bash
 actionlint
-shellcheck scripts/*.sh
+shellcheck scripts/*.sh review/scripts/*.sh
 scripts/test-merge-gate.sh
+scripts/test-review.sh
 ```
 
-The tests run the workflow's own steps, read out with `yq`, against a fake `gh`.
+The merge gate's tests run the workflow's own steps, read out with `yq`, against a fake `gh`. The reviewer's tests run its scripts against fake `gh`, `git`, `curl`, `go` and `opencode`, so they touch no network and no model.
 
 ## License
 

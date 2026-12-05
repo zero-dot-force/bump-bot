@@ -19,5 +19,6 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       - run: actionlint
-      - run: shellcheck scripts/*.sh
+      - run: shellcheck scripts/*.sh review/scripts/*.sh
       - run: scripts/test-merge-gate.sh
+      - run: scripts/test-review.sh
