@@ -17,7 +17,7 @@
 ## 3. Docs
 
 - [x] 3.1 README: the Reviewer section and a caller example with permissions, timeout and concurrency.
-- [ ] 3.2 A tracking issue in unbound-force/website for the reviewer's docs, before merge.
+- [x] 3.2 A tracking issue in unbound-force/website for the reviewer's docs, before merge.
 
 ## 4. Verify
 
