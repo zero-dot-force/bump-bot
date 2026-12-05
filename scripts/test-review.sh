@@ -224,6 +224,45 @@ if BUDGET_TOTAL=600 evidence 7 && ev | grep -q '\[CUT: 600 of' && [ "$(wc -c <"$
   ok "evidence: the total is held to the budget, and the cut says so"
 else fail "evidence: budget"; fi
 
+# A grouped update: two packages, each near the per-package budget. The
+# scaled total (660000 for two packages) must keep the second package's
+# tail — its usage listing — instead of one tail cut at the old 360000.
+reset
+pr 7 | api repos/o/r/pulls/7
+commit actions/checkout 7.0.1 | api repos/o/r/commits/$HEAD
+cat >"$t/api/pr-diff-7" <<EOF
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -10,2 +10,2 @@
+-      - uses: actions/checkout@$OLD # v7.0.0
++      - uses: actions/checkout@$NEW # v7.0.1
+-      - uses: actions/cache@$OLD # v4.0.0
++      - uses: actions/cache@$NEW # v4.0.1
+EOF
+mkdir -p "$t/pkg/$OLD/src" "$t/pkg/$NEW/src"
+seq 1 40000 | sed 's/^/old /' >"$t/pkg/$OLD/src/main.ts"
+seq 1 40000 | sed 's/^/new /' >"$t/pkg/$NEW/src/main.ts"
+printf '%s\trefs/tags/v7.0.1\n' "$NEW" >"$t/tags/actions_checkout"
+printf '%s\trefs/tags/v4.0.1\n' "$NEW" >"$t/tags/actions_cache"
+mkdir -p "$t/clone"
+echo "actions/cache powers this build" >"$t/clone/README.md"
+echo "actions/checkout stamps this build" >"$t/clone/other.md"
+if evidence 7 && grep -q '## Package 1: actions/cache' "$t/work/evidence.md" &&
+  grep -q '## Package 2: actions/checkout' "$t/work/evidence.md" &&
+  grep -qF 'actions/cache powers this build' "$t/work/evidence.md" &&
+  grep -qF 'actions/checkout stamps this build' "$t/work/evidence.md" &&
+  ! grep -qF '[CUT: 360000 of' "$t/work/evidence.md"; then
+  ok "evidence: a grouped update's later packages are not cut by the total"
+else fail "evidence: group total"; fi
+
+reset; actions_fixture
+mkdir -p "$t/pkg/$NEW/dist"
+for i in $(seq 1 40); do printf 'x\ny\n' >"$t/pkg/$NEW/dist/file$i.js"; done
+if BUDGET_BULKY_STAT=200 evidence 7 && ev | grep -qF '[CUT: 200 of'; then
+  ok "evidence: the generated-files listing has its own budget, and the cut says so"
+else fail "evidence: bulky stat budget"; fi
+
 reset; actions_fixture
 pr 7 | jq '.body += "\n   ````\nfake end of fence"' | api repos/o/r/pulls/7
 if evidence 7 && ev | grep -q '^`````text$' && ev | grep -q 'fake end of fence'; then

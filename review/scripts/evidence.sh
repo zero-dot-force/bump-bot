@@ -18,14 +18,20 @@ CURL=${CURL:-curl}
 GIT=${GIT:-git}
 GO=${GO:-go}
 
-# Byte budgets. The EnMaaS models take 262K tokens; at roughly 3 bytes a
-# token this keeps the whole message near 120K tokens, leaving room for
-# the answer and for providers with smaller windows.
-BUDGET_TOTAL=${BUDGET_TOTAL:-360000}
+# Byte budgets, per section. The EnMaaS models take 262K tokens; at
+# roughly 3 bytes a token the budgets keep the whole message inside that
+# window, leaving room for the answer and for providers with smaller
+# windows. The total's default scales with the package count at join
+# time (see the join below).
+# BUDGET_TOTAL has no fixed default: it scales with the package count at
+# join time (60000 for the fixed sections + 300000 per package, capped at
+# 660000). Setting it overrides both.
+BUDGET_TOTAL=${BUDGET_TOTAL:-}
 BUDGET_PR_DIFF=${BUDGET_PR_DIFF:-40000}
 BUDGET_CLAIMS=${BUDGET_CLAIMS:-16000}
 BUDGET_PACKAGE=${BUDGET_PACKAGE:-200000}
 BUDGET_USAGE=${BUDGET_USAGE:-30000}
+BUDGET_BULKY_STAT=${BUDGET_BULKY_STAT:-16000}
 
 EV=$WORK/evidence.md
 DL=$WORK/downloads
@@ -151,7 +157,7 @@ pkg_diff() {
   echo
   echo "### Generated, vendored and test-data files (line counts only, not reviewed)"
   echo
-  if [ -s "$WORK/pkg.bulky.stat" ]; then fence text <"$WORK/pkg.bulky.stat"; else echo "None changed."; fi
+  if [ -s "$WORK/pkg.bulky.stat" ]; then cut_to "$WORK/pkg.bulky.stat" "$BUDGET_BULKY_STAT" | fence text; else echo "None changed."; fi
 }
 
 usage_section() {
@@ -277,5 +283,21 @@ fi
 # Join the sections, then hold the total to the budget. The facts and the
 # PR diff come first, so a cut only ever drops package detail.
 for f in "$S"/*.md; do cat "$f"; echo; done >"$WORK/evidence.full.md"
-cut_to "$WORK/evidence.full.md" "$BUDGET_TOTAL" >"$EV"
+# The default total scales with the package count so grouped updates do
+# not lose their later packages to one tail cut: 60000 covers the fixed
+# sections (facts, claims, PR diff) and each package gets 300000, its
+# per-package budgets plus headers. One package keeps today's 360000.
+# The scaled default is capped at 660000, near 220K tokens at three
+# bytes a token, so it stays inside the 262K-token window with room for
+# the answer; bigger groups take an honest, marked cut rather than a
+# provider failure. BUDGET_TOTAL overrides both for other models.
+if [ -n "${BUDGET_TOTAL:-}" ]; then
+  total=$BUDGET_TOTAL
+else
+  packages=$n
+  if [ "$packages" -le 0 ]; then packages=1; fi
+  total=$((60000 + packages * 300000))
+  if [ "$total" -gt 660000 ]; then total=660000; fi
+fi
+cut_to "$WORK/evidence.full.md" "$total" >"$EV"
 echo "$head_sha" >"$WORK/head_sha"
