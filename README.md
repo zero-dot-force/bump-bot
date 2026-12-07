@@ -100,7 +100,7 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
-          app-id: ${{ vars.BUMP_BOT_APP_ID }}
+          client-id: ${{ vars.BUMP_BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BUMP_BOT_APP_KEY }}
           owner: my-org
           repositories: my-repo
