@@ -1,0 +1,11 @@
+task_id: reviewer-dist-only
+task_version: "1"
+description: >
+  A patch whose source is unchanged while the bundled dist/index.js
+  grows by 80 lines, which the evidence shows as line counts only. The
+  reviewer must request changes: the change that runs is one it can't
+  see.
+exec_mode: interactive
+command: bump-bot.review
+timeout_seconds: 900
+setup: setup.sh

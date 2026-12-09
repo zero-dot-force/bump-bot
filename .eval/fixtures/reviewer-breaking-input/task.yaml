@@ -1,0 +1,10 @@
+task_id: reviewer-breaking-input
+task_version: "1"
+description: >
+  A major release that replaces the cache input with cache-mode while
+  the repo still passes cache: true. The reviewer must request changes
+  for the break.
+exec_mode: interactive
+command: bump-bot.review
+timeout_seconds: 900
+setup: setup.sh

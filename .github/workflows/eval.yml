@@ -1,0 +1,96 @@
+# Reviewer evals: runs every fixture under .eval/fixtures against the
+# real model, nightly and on demand, after unbound-force/unbound-force's
+# ci_eval.yml. Each fixture builds evidence with the production evidence
+# step, runs the reviewer's own agent and command through opencode at the
+# pinned version, and checks the verdict.
+#
+# Report-only: nothing gates on this workflow. It never runs on pull
+# requests, so the provider key never reaches a fork's code.
+
+name: Reviewer evals
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Run only fixtures whose name matches this regex.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reviewer-evals
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    if: github.repository == 'zero-dot-force/bump-bot'
+    runs-on: ubuntu-latest
+    # The driver serves opencode on a fixed port, so fixtures run one at
+    # a time. Each has a 15-minute limit; most take one or two.
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - name: Load pins
+        run: |
+          set -a
+          . .eval/lib/pins.sh
+          set +a
+          env | grep '^EVAL_[A-Z_]*=' >> "$GITHUB_ENV"
+          echo "EVAL_OUT=$RUNNER_TEMP/eval-out" >> "$GITHUB_ENV"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install opencode
+        run: npm install -g "opencode-ai@${EVAL_OPENCODE_VERSION}"
+
+      - name: Cache eval driver
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/bump-bot-eval/eval-infra-*
+          key: bump-bot-eval-driver-${{ hashFiles('.eval/lib/pins.sh', '.eval/lib/prepare-eval-env.sh') }}
+
+      - name: Run the fixtures
+        env:
+          OPENCODE_CONFIG_CONTENT: ${{ secrets.OPENCODE_CONFIG_CONTENT }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          # Take only the EnMaaS key from the org's opencode config; the
+          # config itself must not reach opencode (see .eval/run.sh).
+          ENMAAS_KEY="$(.eval/lib/key-from-opencode-config.sh)"
+          echo "::add-mask::$ENMAAS_KEY"
+          export ENMAAS_KEY
+          unset OPENCODE_CONFIG_CONTENT
+          mkdir -p "$EVAL_OUT"
+          .eval/run.sh ${ONLY:+--only "$ONLY"} --output "$EVAL_OUT" 2>&1 | tee "$EVAL_OUT/run.log"
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ -f "$EVAL_OUT/eval-summary.md" ]; then
+            cat "$EVAL_OUT/eval-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No eval summary: the run stopped before any fixture finished. See run.log in the artifact." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reviewer-evals
+          path: ${{ env.EVAL_OUT }}
+          retention-days: 30
+          if-no-files-found: warn

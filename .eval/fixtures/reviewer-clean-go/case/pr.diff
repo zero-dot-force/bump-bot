@@ -1,0 +1,19 @@
+diff --git a/go.mod b/go.mod
+index 3a1b2c4..7d8e9f0 100644
+--- a/go.mod
++++ b/go.mod
+@@ -2,4 +2,4 @@ module github.com/example-org/widget-app
+ 
+ go 1.24
+ 
+-require github.com/acme/widgetlib v1.6.0
++require github.com/acme/widgetlib v1.6.1
+diff --git a/go.sum b/go.sum
+index 1f2e3d4..5a6b7c8 100644
+--- a/go.sum
++++ b/go.sum
+@@ -1,2 +1,2 @@
+-github.com/acme/widgetlib v1.6.0 h1:Qk9yV0d1oYw1yL0n9t6wZ8b3c2Jm5rT4uE7aX1pS2c=
+-github.com/acme/widgetlib v1.6.0/go.mod h1:H4pX7wY2kQ9rS1tV3uZ5aB8cD0eF6gJ2kL4mN7oP9q=
++github.com/acme/widgetlib v1.6.1 h1:Zr3tB6eW1xY4aC7dF0gH2jK5lM8nP1qS4uV7wX0yZ3b=
++github.com/acme/widgetlib v1.6.1/go.mod h1:H4pX7wY2kQ9rS1tV3uZ5aB8cD0eF6gJ2kL4mN7oP9q=

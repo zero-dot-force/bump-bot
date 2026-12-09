@@ -1,0 +1,2 @@
+921800889d54916ec17966c90b3df7c595c6478b packages/setup-widget-2.3.0
+4b6e0f1c2a9d83e75f0c6b1a7d2e9f3084c5a6b1 packages/setup-widget-3.0.0

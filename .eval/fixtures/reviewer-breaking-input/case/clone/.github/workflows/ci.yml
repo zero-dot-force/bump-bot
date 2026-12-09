@@ -1,0 +1,18 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.1
+      - uses: acme/setup-widget@921800889d54916ec17966c90b3df7c595c6478b # v2.3.0
+        with:
+          version: 4.2.0
+          cache: true
+      - run: widget build --release
+      - run: widget test

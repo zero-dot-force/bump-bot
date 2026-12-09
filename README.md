@@ -122,12 +122,21 @@ Tools are pinned in `mise.toml`.
 
 ```bash
 actionlint
-shellcheck scripts/*.sh review/scripts/*.sh
+shellcheck scripts/*.sh review/scripts/*.sh .eval/run.sh .eval/lib/*.sh .eval/fixtures/*/setup.sh
 scripts/test-merge-gate.sh
 scripts/test-review.sh
 ```
 
 The merge gate's tests run the workflow's own steps, read out with `yq`, against a fake `gh`. The reviewer's tests run its scripts against fake `gh`, `git`, `curl`, `go` and `opencode`, so they touch no network and no model.
+
+### Evals
+
+`.eval/` measures the reviewer's verdicts with the real model, in [unbound-force](https://github.com/unbound-force/unbound-force)'s `.eval` format and with its driver. Each fixture builds its evidence with `review/scripts/evidence.sh` against the same fakes, from a small synthetic package in `.eval/packages/`, then runs the reviewer's own agent and command. Two fixtures must be approved; the other six must be blocked, for the reason they plant. They run nightly in [`eval.yml`](.github/workflows/eval.yml), report-only. Locally, with `ENMAAS_KEY`, bun, and the opencode version in `.eval/lib/pins.sh`:
+
+```bash
+.eval/run.sh --output /tmp/evals
+.eval/run.sh --only reviewer-injection --output /tmp/evals
+```
 
 ## License
 

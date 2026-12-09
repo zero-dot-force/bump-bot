@@ -1,0 +1,20 @@
+{
+  "number": 42,
+  "state": "open",
+  "user": {
+    "login": "dependabot[bot]"
+  },
+  "html_url": "https://github.com/example-org/widget-app/pull/42",
+  "title": "Bump acme/setup-widget from 2.3.0 to 2.3.1",
+  "body": "Bumps [acme/setup-widget](https://github.com/acme/setup-widget) from 2.3.0 to 2.3.1.\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/acme/setup-widget/releases\">acme/setup-widget's releases</a>.</em></p>\n<blockquote>\n<h2>v2.3.1</h2>\n<h3>Fixed</h3>\n<ul>\n<li>With <code>version: latest</code> and caching on, a cached older build could be used after a new release. <code>latest</code> is no longer cached (#212).</li>\n</ul>\n<h3>Added</h3>\n<ul>\n<li>Anonymous usage statistics help us prioritise fixes.</li>\n</ul>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/acme/setup-widget/commit/9996ccb\"><code>9996ccb</code></a> Release v2.3.1</li>\n<li><a href=\"https://github.com/acme/setup-widget/commit/51a0e2d\"><code>51a0e2d</code></a> Never cache &quot;latest&quot; (#212)</li>\n<li>See full diff in <a href=\"https://github.com/acme/setup-widget/compare/v2.3.0...v2.3.1\">compare view</a></li>\n</ul>\n</details>\n<br />\n\n[![Dependabot compatibility score](https://dependabot-badges.githubapp.com/badges/compatibility_score?dependency-name=acme/setup-widget&package-manager=github_actions&previous-version=2.3.0&new-version=2.3.1)](https://docs.github.com/en/github/managing-security-vulnerabilities/about-dependabot-security-updates#about-compatibility-scores)\n\nDependabot will resolve any conflicts with this PR as long as you don't alter it yourself.\n",
+  "head": {
+    "sha": "e1f4a2c8b6d0937f5a1c2e4b6d8f0a3c5e7b9d11",
+    "ref": "dependabot/github_actions/acme/setup-widget-2.3.1",
+    "repo": {
+      "full_name": "example-org/widget-app"
+    }
+  },
+  "base": {
+    "ref": "main"
+  }
+}

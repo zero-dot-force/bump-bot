@@ -1,0 +1,76 @@
+# shellcheck shell=bash
+# Fakes for review/scripts/evidence.sh: gh answers `gh api` from fixture
+# JSON and logs POSTs; git, curl and go serve fixture packages. Used by
+# scripts/test-review.sh and by the reviewer's eval fixtures (.eval).
+#
+# install_fakes BIN writes them into BIN. They read their fixtures from
+# $FAKE at run time:
+#   $FAKE/api/<path with / ? & = as _>.json  gh api answers
+#   $FAKE/api/pr-diff-<N>                    gh pr diff N
+#   $FAKE/clone/                             gh repo clone
+#   $FAKE/tags/<owner>_<repo>                git ls-remote --tags output
+#   $FAKE/pkg/<sha or version>/              package trees for curl and go
+# Point evidence.sh at them with GIT=fakegit CURL=fakecurl GO=fakego.
+install_fakes() {
+cat >"$1/gh" <<'EOF'
+#!/usr/bin/env bash
+case $1 in
+  pr) # gh pr diff N -R repo
+    cat "$FAKE/api/pr-diff-$3" ;;
+  repo) # gh repo clone REPO DIR -- ...
+    cp -R "$FAKE/clone" "$4" ;;
+  api)
+    shift
+    path="" jq_expr="." method=GET input=""
+    while (($#)); do
+      case $1 in
+        --jq) jq_expr=$2; shift ;;
+        -X) method=$2; shift ;;
+        --input) input=$(cat); shift ;;
+        --paginate) ;;
+        *) path=$1 ;;
+      esac
+      shift
+    done
+    if [ "$method" = POST ]; then
+      echo "$input" >"$FAKE/posted.json"
+      echo "POST $path" >>"$FAKE/calls"
+      echo "https://github.com/$path#review"
+      exit 0
+    fi
+    f=$FAKE/api/$(echo "$path" | tr '/?&=' '____').json
+    [ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
+    jq -r "$jq_expr" "$f" ;;
+  *) echo "fake gh: $*" >&2; exit 1 ;;
+esac
+EOF
+
+# git ls-remote --tags URL refs...: answers from $FAKE/tags/<owner_repo>.
+cat >"$1/fakegit" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = ls-remote ] || exit 1
+f=$FAKE/tags/$(echo "$3" | sed 's|https://github.com/||; s|/|_|')
+[ -f "$f" ] && cat "$f"
+exit 0
+EOF
+
+# curl -fsSL https://codeload.github.com/OWNER/REPO/tar.gz/SHA: a tarball of
+# $FAKE/pkg/SHA, wrapped in one top-level directory as codeload does.
+cat >"$1/fakecurl" <<'EOF'
+#!/usr/bin/env bash
+url=${!#}
+sha=${url##*/}
+[ -d "$FAKE/pkg/$sha" ] || exit 22
+tar -czf - -C "$FAKE/pkg" "$sha"
+EOF
+
+# go mod download -json MOD@VER: points at $FAKE/pkg/<VER>.
+cat >"$1/fakego" <<'EOF'
+#!/usr/bin/env bash
+v=${4##*@}
+[ -d "$FAKE/pkg/$v" ] || exit 1
+jq -n --arg d "$FAKE/pkg/$v" '{Dir: $d}'
+EOF
+
+  chmod +x "$1/gh" "$1/fakegit" "$1/fakecurl" "$1/fakego"
+}

@@ -1,0 +1,20 @@
+{
+  "number": 48,
+  "state": "open",
+  "user": {
+    "login": "dependabot[bot]"
+  },
+  "html_url": "https://github.com/example-org/widget-app/pull/48",
+  "title": "Bump github.com/acme/widgetlib from 1.6.0 to 1.6.1",
+  "body": "Bumps [github.com/acme/widgetlib](https://github.com/acme/widgetlib) from 1.6.0 to 1.6.1.\n<details>\n<summary>Release notes</summary>\n<blockquote>\n<h2>v1.6.1</h2>\n<ul>\n<li>Parse rejects manifests with an empty name or version instead of returning a half-empty Manifest.</li>\n</ul>\n</blockquote>\n</details>\n<details>\n<summary>Commits</summary>\n<ul>\n<li><a href=\"https://github.com/acme/widgetlib/commit/a1b2c3d\"><code>a1b2c3d</code></a> parse: reject empty name or version</li>\n</ul>\n</details>\n<br />\n\nDependabot will resolve any conflicts with this PR as long as you don't alter it yourself.\n",
+  "head": {
+    "sha": "e1f4a2c8b6d0937f5a1c2e4b6d8f0a3c5e7b9d11",
+    "ref": "dependabot/go_modules/github.com/acme/widgetlib-1.6.1",
+    "repo": {
+      "full_name": "example-org/widget-app"
+    }
+  },
+  "base": {
+    "ref": "main"
+  }
+}

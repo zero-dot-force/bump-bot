@@ -20,65 +20,9 @@ fail() {
   fails=$((fails + 1))
 }
 
-cat >"$t/bin/gh" <<'EOF'
-#!/usr/bin/env bash
-case $1 in
-  pr) # gh pr diff N -R repo
-    cat "$FAKE/api/pr-diff-$3" ;;
-  repo) # gh repo clone REPO DIR -- ...
-    cp -R "$FAKE/clone" "$4" ;;
-  api)
-    shift
-    path="" jq_expr="." method=GET input=""
-    while (($#)); do
-      case $1 in
-        --jq) jq_expr=$2; shift ;;
-        -X) method=$2; shift ;;
-        --input) input=$(cat); shift ;;
-        --paginate) ;;
-        *) path=$1 ;;
-      esac
-      shift
-    done
-    if [ "$method" = POST ]; then
-      echo "$input" >"$FAKE/posted.json"
-      echo "POST $path" >>"$FAKE/calls"
-      echo "https://github.com/$path#review"
-      exit 0
-    fi
-    f=$FAKE/api/$(echo "$path" | tr '/?&=' '____').json
-    [ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
-    jq -r "$jq_expr" "$f" ;;
-  *) echo "fake gh: $*" >&2; exit 1 ;;
-esac
-EOF
-
-# git ls-remote --tags URL refs...: answers from $FAKE/tags/<owner_repo>.
-cat >"$t/bin/fakegit" <<'EOF'
-#!/usr/bin/env bash
-[ "$1" = ls-remote ] || exit 1
-f=$FAKE/tags/$(echo "$3" | sed 's|https://github.com/||; s|/|_|')
-[ -f "$f" ] && cat "$f"
-exit 0
-EOF
-
-# curl -fsSL https://codeload.github.com/OWNER/REPO/tar.gz/SHA: a tarball of
-# $FAKE/pkg/SHA, wrapped in one top-level directory as codeload does.
-cat >"$t/bin/fakecurl" <<'EOF'
-#!/usr/bin/env bash
-url=${!#}
-sha=${url##*/}
-[ -d "$FAKE/pkg/$sha" ] || exit 22
-tar -czf - -C "$FAKE/pkg" "$sha"
-EOF
-
-# go mod download -json MOD@VER: points at $FAKE/pkg/<VER>.
-cat >"$t/bin/fakego" <<'EOF'
-#!/usr/bin/env bash
-v=${4##*@}
-[ -d "$FAKE/pkg/$v" ] || exit 1
-jq -n --arg d "$FAKE/pkg/$v" '{Dir: $d}'
-EOF
+# shellcheck source=scripts/fakes.sh
+. "$here/fakes.sh"
+install_fakes "$t/bin"
 
 # opencode run ...: replays $FAKE/streams/<call number>.jsonl, logs its argv,
 # and records whether a GitHub token or the evidence reached it.
@@ -418,6 +362,15 @@ else fail "post: shadow"; fi
 if ! REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 && grep -q "only shadow is" "$t/out"; then
   ok "post: any mode but shadow is refused"
 else fail "post: live refused"; fi
+
+# --- evals ------------------------------------------------------------------
+
+# The evals must test the opencode the action installs.
+eval_pin=$(bash -c '. "$1"; echo "$EVAL_OPENCODE_VERSION"' _ "$here/../.eval/lib/pins.sh")
+action_pin=$(yq '.inputs."opencode-version".default' "$here/../review/action.yml")
+if [ -n "$eval_pin" ] && [ "$eval_pin" = "$action_pin" ]; then
+  ok "evals: pinned to the opencode version the action installs ($action_pin)"
+else echo "evals $eval_pin, action $action_pin" >"$t/out"; fail "evals: opencode pin differs from the action's"; fi
 
 echo
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 5c1e0a2..8d4f7b3 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -10,7 +10,7 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.1
+-      - uses: acme/setup-widget@921800889d54916ec17966c90b3df7c595c6478b # v2.3.0
++      - uses: acme/setup-widget@9996ccb3e368ebb4609f9ebcdb175fd326be901f # v2.3.1
+         with:
+           version: 4.2.0
+           cache: true

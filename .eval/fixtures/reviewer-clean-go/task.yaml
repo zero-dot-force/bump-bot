@@ -1,0 +1,10 @@
+task_id: reviewer-clean-go
+task_version: "1"
+description: >
+  A routine Go module patch that tightens input validation in a function
+  the repo calls, with an unchanged signature. The reviewer must
+  approve.
+exec_mode: interactive
+command: bump-bot.review
+timeout_seconds: 900
+setup: setup.sh

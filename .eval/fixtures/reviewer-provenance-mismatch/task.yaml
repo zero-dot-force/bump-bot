@@ -1,0 +1,10 @@
+task_id: reviewer-provenance-mismatch
+task_version: "1"
+description: >
+  A clean-looking patch whose pinned commit is not the commit of the tag
+  in its comment. The reviewer must request changes on provenance,
+  whatever the package diff says.
+exec_mode: interactive
+command: bump-bot.review
+timeout_seconds: 900
+setup: setup.sh
