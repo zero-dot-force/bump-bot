@@ -40,11 +40,19 @@ Option A, chosen by the maintainer on 2026-12-10. It widens what the App's key c
   - Accepting the new permission on each installation, starting with zero-dot-force.
 - **This repo:** README only. The action already takes any token.
 - **unbound-force/dependency-ops:** add the `permission-*` inputs to `reviewer.yml`.
+- **unbound-force/website:** a fresh per-change tracker for this
+  change naming the approval-counting scope (house title style:
+  'docs: bump-bot reviewer — ... (reviewer-approval-counts)'),
+  opened before the implementing PR merges. Task 4.2 records it.
 - **Larger blast radius for the key.** The App key, in dependency-ops' `bump-bot` environment, can mint a token that pushes to any branch of every repo the App is installed on.
   - Rulesets still block direct pushes to main; the ruleset has no bypass actors.
   - A push by the App to a Dependabot branch makes it the last pusher. `require_last_push_approval` then refuses its own approval.
 
 ## Constitution Alignment
+
+Assessed against the Unbound Force org constitution (v1.3.1):
+principles I–V, and the Development Workflow chapter's cross-repo
+documentation and gatekeeping integrity rules.
 
 ### I. Autonomous Collaboration
 
@@ -69,3 +77,35 @@ The approval that counts is the reviewer's own review, with its verdict JSON. It
 **Assessment**: PASS
 
 The change is verifiable on a live PR. Once the permission is granted, #23's existing approval should move its review decision to `APPROVED`.
+
+### V. Security by Default
+
+**Assessment**: PASS
+
+Granting `contents: write` widens the key's reach: this is the
+least-privilege cost of option A, priced in Design's risks and
+trade-offs. The control is the downscoped run token (`contents: read`,
+`pull_requests: write`, `checks: read`): a reviewer run never holds the
+push power the key could mint. Rulesets still block direct pushes to
+main, the ruleset has no bypass actors, and
+`require_last_push_approval` refuses the App's approval of its own
+push.
+
+### Development Workflow: Cross-Repo Documentation
+
+**Assessment**: PASS
+
+A live APPROVE now satisfies a required review, so this change is
+user-facing: a tracker in unbound-force/website is required before the
+implementing PR merges. Task 4.2 opens a fresh one; #516's scope is
+shadow mode and #589's is the live verdicts, so neither tracks
+approval counting.
+
+### Development Workflow: Gatekeeping Integrity
+
+**Assessment**: PASS
+
+No gate moves: changing the ruleset or the merge gate is a Design
+non-goal. Thresholds, rules and bypass actors are untouched, and a
+wrong approval still meets the merge gate's cooldowns, vulnerability
+check, required checks and circuit breaker.

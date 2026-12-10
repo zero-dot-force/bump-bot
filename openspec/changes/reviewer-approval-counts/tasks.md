@@ -18,3 +18,7 @@
 ## 4. Docs
 
 - [ ] 4.1 README: App permissions for shadow and live, and the downscoped token in the caller example.
+- [ ] 4.2 Open a fresh per-change unbound-force/website tracker for
+  this change naming the approval-counting scope (house title style:
+  'docs: bump-bot reviewer — ... (reviewer-approval-counts)'),
+  before the implementing PR merges.
