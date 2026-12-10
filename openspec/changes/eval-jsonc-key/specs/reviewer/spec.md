@@ -1,0 +1,20 @@
+## ADDED Requirements
+
+### Requirement: The nightly reads the org secret as written
+
+The evals' key extraction SHALL accept `OPENCODE_CONFIG_CONTENT` in the
+formats opencode accepts — JSON and JSONC — by normalizing the config to
+JSON before any `jq` read. On parse failure the run SHALL fail with a
+message that blames the config and SHALL NOT print any part of the secret.
+
+#### Scenario: The org secret is JSONC
+
+- **GIVEN** the org secret with comments and trailing commas
+- **WHEN** the nightly eval runs its key extraction
+- **THEN** the extraction succeeds and the run proceeds
+
+#### Scenario: The config is unparseable
+
+- **GIVEN** an `OPENCODE_CONFIG_CONTENT` that is neither JSON nor JSONC
+- **WHEN** the key helper runs
+- **THEN** the run fails with a message blaming the config and prints none of the secret
