@@ -2,7 +2,7 @@
 
 ## 1. Decision
 
-- [ ] 1.1 The user chooses option A, or another option from `design.md`.
+- [x] 1.1 The user chooses option A (2026-12-10).
 
 ## 2. App permissions (user's clicks)
 

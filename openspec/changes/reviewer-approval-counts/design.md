@@ -70,7 +70,7 @@ The docs offer no rule that exempts pull requests by author. "Required reviewers
 
 ## Decisions
 
-- **A, pending the user's decision.** It keeps the counted approval with the reviewer and changes nothing for human PRs. It also contains the key's extra power to one environment that only dependency-ops' main can use.
+- **A, chosen by the maintainer on 2026-12-10.** It keeps the counted approval with the reviewer and changes nothing for human PRs. It also contains the key's extra power to one environment that only dependency-ops' main can use.
 - **Downscope each run's token.** The reviewer needs to read and review only, so its token says so.
 
 ## Risks / Trade-offs

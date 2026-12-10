@@ -14,7 +14,7 @@ The merge gate would turn auto-merge on after #23's cooldown, and GitHub would t
 
 ## What Changes
 
-The recommended option is A below. It needs your decision, because it widens what the App's key can do. Options B to E are compared in `design.md`.
+Option A, chosen by the maintainer on 2026-12-10. It widens what the App's key can do. Options B to E are compared in `design.md`.
 
 - **The reviewer App gets `contents: write`.**
   - Its approvals then count toward the required review.
