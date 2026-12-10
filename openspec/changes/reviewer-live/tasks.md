@@ -18,5 +18,5 @@
 
 ## 4. Rollout
 
-- [ ] 4.1 unbound-force/dependency-ops: pin this commit and set `mode: live` for zero-dot-force/bump-bot.
-- [ ] 4.2 A live run on zero-dot-force/bump-bot posts an APPROVE or REQUEST_CHANGES review.
+- [x] 4.1 unbound-force/dependency-ops: pin this commit and set `mode: live` for zero-dot-force/bump-bot. (unbound-force/dependency-ops#4, pinned to 80ab4a3)
+- [x] 4.2 A live run on zero-dot-force/bump-bot posts an APPROVE or REQUEST_CHANGES review. (dependency-ops run 48599062233 approved #23 at 2a4c7dc; the gate held it for cooldown)
