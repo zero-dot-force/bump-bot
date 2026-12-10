@@ -9,6 +9,12 @@ set -euo pipefail
 : "${REPO:?}" "${REVIEWER:?}" "${MODE:?}"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+# Refuse an unknown mode before any model runs.
+case "$MODE" in
+  shadow | live) ;;
+  *) echo "::error::mode '$MODE' isn't supported; use shadow or live" >&2; exit 1 ;;
+esac
+
 prs=$(bash "$here/select.sh")
 if [ -z "$prs" ]; then
   echo "No Dependabot PRs in $REPO need a review."

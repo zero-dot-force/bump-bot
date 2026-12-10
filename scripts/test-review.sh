@@ -343,6 +343,25 @@ if [ "$got" = "1 5 " ]; then
   ok "select: Dependabot PRs from this repo whose head the reviewer hasn't reviewed"
 else echo "got: $got" >>"$t/out"; fail "select"; fi
 
+# Live mode: a shadow COMMENT on the head doesn't count; an approval, a
+# change request, or a dismissed review of the head does.
+reset
+jq -n --arg h "$HEAD" '[range(1; 6) | {number: ., user: {login: "dependabot[bot]"}, state: "open", head: {sha: $h, repo: {full_name: "o/r"}}}]' |
+  api 'repos/o/r/pulls?state=open&per_page=100'
+for n_state in 1:COMMENTED 2:APPROVED 3:CHANGES_REQUESTED 4:DISMISSED; do
+  jq -n --arg h "$HEAD" --arg s "${n_state#*:}" '[{user: {login: "rev[bot]"}, commit_id: $h, state: $s}]' |
+    api "repos/o/r/pulls/${n_state%%:*}/reviews?per_page=100"
+done
+jq -n '[{user: {login: "rev[bot]"}, commit_id: "oldsha", state: "APPROVED"}]' | api 'repos/o/r/pulls/5/reviews?per_page=100'
+got=$(MODE=live bash "$scripts/select.sh" 2>"$t/out" | tr '\n' ' ')
+if [ "$got" = "1 5 " ]; then
+  ok "select: live re-reviews a head reviewed only in shadow, and leaves a dismissed review alone"
+else echo "got: $got" >>"$t/out"; fail "select: live"; fi
+got=$(MODE=shadow bash "$scripts/select.sh" 2>"$t/out" | tr '\n' ' ')
+if [ "$got" = "5 " ]; then
+  ok "select: shadow counts any review of the head"
+else echo "got: $got" >>"$t/out"; fail "select: shadow"; fi
+
 # --- post -------------------------------------------------------------------
 
 reset
@@ -359,9 +378,33 @@ if REPO=o/r PR=7 WORK=$t/work MODE=shadow bash "$scripts/post.sh" >"$t/out" 2>&1
   ok "post: shadow posts a COMMENT review on the head commit, with the verdict and a marker"
 else fail "post: shadow"; fi
 
-if ! REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 && grep -q "only shadow is" "$t/out"; then
-  ok "post: any mode but shadow is refused"
-else fail "post: live refused"; fi
+rm -f "$t/posted.json"
+if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  [ "$(jq -r .event "$t/posted.json")" = REQUEST_CHANGES ] && [ "$(jq -r .commit_id "$t/posted.json")" = "$HEAD" ] &&
+  jq -r .body "$t/posted.json" | grep -q 'dismiss this review' &&
+  ! jq -r .body "$t/posted.json" | grep -q 'shadow' &&
+  jq -r .body "$t/posted.json" | grep -q "<!-- bump-bot-reviewer mode=live head=$HEAD -->"; then
+  ok "post: live posts CHANGES_REQUESTED as a REQUEST_CHANGES review, with a live marker"
+else fail "post: live CHANGES_REQUESTED"; fi
+
+rm -f "$t/posted.json"
+jq -n '{persona: "bump-bot-reviewer", verdict: "APPROVED", summary: "Routine.", findings: []}' >"$t/work/verdict.json"
+if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  [ "$(jq -r .event "$t/posted.json")" = APPROVE ] && [ "$(jq -r .commit_id "$t/posted.json")" = "$HEAD" ] &&
+  jq -r .body "$t/posted.json" | grep -q 'merge gate turns on auto-merge'; then
+  ok "post: live posts APPROVED as an APPROVE review of the head commit"
+else fail "post: live APPROVED"; fi
+
+rm -f "$t/posted.json"
+if ! REPO=o/r PR=7 WORK=$t/work MODE=yolo bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  grep -q "isn't supported; use shadow or live" "$t/out" && [ ! -e "$t/posted.json" ]; then
+  ok "post: an unknown mode is refused and nothing is posted"
+else fail "post: unknown mode"; fi
+
+if ! MODE=yolo bash "$scripts/review.sh" >"$t/out" 2>&1 &&
+  grep -q "isn't supported; use shadow or live" "$t/out" && [ ! -e "$t/oc.count" ]; then
+  ok "review: an unknown mode is refused before any PR is selected or model run"
+else fail "review: unknown mode"; fi
 
 # --- evals ------------------------------------------------------------------
 

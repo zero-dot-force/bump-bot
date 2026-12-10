@@ -3,7 +3,7 @@ description: >-
   Reviews the open Dependabot PRs in one repository: gathers evidence from the
   published packages, runs the bump-bot-reviewer opencode agent with no tools,
   and posts its verdict. In shadow mode the review is a COMMENT that counts
-  for nothing.
+  for nothing; in live mode it approves or requests changes.
 
 inputs:
   repository:
@@ -24,7 +24,9 @@ inputs:
       exported verbatim as OPENCODE_CONFIG_CONTENT for the opencode run only.
     required: true
   mode:
-    description: shadow (a COMMENT review that counts for nothing). The only mode so far.
+    description: >-
+      shadow: a COMMENT review that counts for nothing. live: an APPROVE or
+      REQUEST_CHANGES review, which the merge gate acts on.
     required: false
     default: shadow
   pr:

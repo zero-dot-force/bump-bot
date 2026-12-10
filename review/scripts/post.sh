@@ -1,27 +1,55 @@
 #!/usr/bin/env bash
 # Post $WORK/verdict.json on the PR as a review of its head commit.
 #
-# shadow (the only mode so far): a COMMENT review. It doesn't approve or
-# block anything, and the merge gate ignores it: the gate only counts the
-# reviewer's APPROVED, CHANGES_REQUESTED and DISMISSED reviews. The verdict
-# rides along as JSON so shadow results can be measured later.
+# shadow: a COMMENT review. It doesn't approve or block anything, and the
+# merge gate ignores it: the gate only counts the reviewer's APPROVED,
+# CHANGES_REQUESTED and DISMISSED reviews. The verdict rides along as JSON
+# so shadow results can be measured.
+#
+# live: APPROVED is posted as an APPROVE review, which the merge gate
+# counts once the PR's cooldown has passed and its other checks hold.
+# CHANGES_REQUESTED is posted as a REQUEST_CHANGES review, which keeps the
+# PR from merging on its own. A maintainer overrides it by dismissing it.
 #
 # Env: REPO, PR, WORK, MODE, GH_TOKEN.
 set -euo pipefail
 : "${REPO:?}" "${PR:?}" "${WORK:?}" "${MODE:?}"
 
-[ "$MODE" = shadow ] || { echo "::error::mode '$MODE' isn't supported yet; only shadow is" >&2; exit 1; }
-
 v=$WORK/verdict.json
+verdict=$(jq -r .verdict "$v")
+
+case "$MODE/$verdict" in
+  shadow/*)
+    event=COMMENT
+    lead="**bump-bot reviewer, shadow mode.** This review is being measured and doesn't count: it neither approves nor blocks this PR."
+    ;;
+  live/APPROVED)
+    event=APPROVE
+    lead="**bump-bot reviewer.** Approved. The merge gate turns on auto-merge once this PR's cooldown has passed and its other checks hold."
+    ;;
+  live/CHANGES_REQUESTED)
+    event=REQUEST_CHANGES
+    lead="**bump-bot reviewer.** Changes requested: this PR won't merge on its own. A maintainer who disagrees can dismiss this review; the reviewer won't review this commit again."
+    ;;
+  live/*)
+    echo "::error::verdict '$verdict' can't be posted" >&2
+    exit 1
+    ;;
+  *)
+    echo "::error::mode '$MODE' isn't supported; use shadow or live" >&2
+    exit 1
+    ;;
+esac
+
 head_sha=$(cat "$WORK/head_sha")
-body=$(jq -r --arg head "$head_sha" '
-  "**bump-bot reviewer, shadow mode.** This review is being measured and doesn'"'"'t count: it neither approves nor blocks this PR.\n\n"
+body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" '
+  "\($lead)\n\n"
   + "**Verdict:** \(.verdict)\n\n\(.summary)\n"
   + (if (.findings | length) == 0 then "\nNo findings.\n"
      else "\n| Severity | Category | Finding |\n|---|---|---|\n"
        + ([.findings[] | "| \(.severity) | \(.category) | \(.description | gsub("\\|"; "\\|") | gsub("\n"; " "))\(if .file then " (`\(.file)\(if .line then ":\(.line)" else "" end)`)" else "" end) |"] | join("\n")) + "\n" end)
   + "\n<details><summary>Verdict JSON</summary>\n\n```json\n\(. | tojson)\n```\n</details>\n\n"
-  + "<!-- bump-bot-reviewer mode=shadow head=\($head) -->"' "$v")
+  + "<!-- bump-bot-reviewer mode=\($mode) head=\($head) -->"' "$v")
 
-jq -n --arg body "$body" --arg sha "$head_sha" '{event: "COMMENT", commit_id: $sha, body: $body}' |
+jq -n --arg body "$body" --arg sha "$head_sha" --arg event "$event" '{event: $event, commit_id: $sha, body: $body}' |
   gh api -X POST "repos/$REPO/pulls/$PR/reviews" --input - --jq .html_url

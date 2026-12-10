@@ -10,7 +10,7 @@ bump-bot is a [Zero Dot Force](https://github.com/zero-dot-force) tool. The desi
 - **Watcher, responder and postmortem** find a bad version after it merges, revert and contain it, and turn the miss into a fixture.
 - **Red team** keeps adding adversarial fixtures and runs game days.
 
-The merge gate is built. The reviewer is built with only a shadow mode, which posts its verdict as a comment and approves nothing. No caller runs it yet. The other agents aren't built yet.
+The merge gate and the reviewer are built. The reviewer runs in shadow mode, which posts its verdict as a comment and approves nothing, or in live mode, which approves or requests changes. The other agents aren't built yet.
 
 ## Merge gate
 
@@ -75,7 +75,13 @@ The breaker is an Actions variable, `BUMP_BOT_BREAKER`, set on the org or the re
 
 1. **Evidence**, with no model involved. It reads Dependabot's metadata and the PR diff, downloads the old and new published package and diffs them, checks that each new action pin is the commit of the tag it names, and finds where the repo uses the dependency. Generated and vendored files get line counts only. Each section has a size budget, and a cut says so. Supported ecosystems: `github_actions` and `go_modules`. Other PRs are skipped.
 2. **Verdict.** opencode runs the `bump-bot.review` command with the [`bump-bot-reviewer`](review/opencode/agents/bump-bot-reviewer.md) agent in a fresh directory that holds only the agent, the command and the evidence. The agent denies every tool, and the run gets no GitHub token. The answer must be a Divisor persona verdict (`unbound-force/unbound-force` `.uf/schemas/review-verdict/v2.0.0`, `personaVerdict`). A run fails if a tool ran, the stream had an error, or there's no answer. An answer that isn't a valid verdict gets one retry in the same session.
-3. **Post.** In `shadow` mode, the only mode so far, the verdict is posted as a COMMENT review on the head commit. It approves nothing, and the merge gate ignores it.
+3. **Post.** The verdict is posted as a review of the head commit, as the `mode` input says:
+   - `shadow` (the default): a COMMENT review. It approves nothing, and the merge gate ignores it.
+   - `live`: APPROVED becomes an APPROVE review, which the [merge gate](#merge-gate) acts on once the PR's cooldown has passed. CHANGES_REQUESTED becomes a REQUEST_CHANGES review, so the PR doesn't merge on its own.
+
+To override a live verdict, dismiss the review. The reviewer counts a dismissed review of the head as done, so it doesn't review that commit again; Dependabot's next push gets a fresh review. A PR reviewed only in shadow mode is reviewed again when its repo switches to live.
+
+Start a repo in `shadow` and read its verdicts before switching it to `live`. The [evals](#evals) run nightly against the same agent and command.
 
 ```yaml
 name: bump-bot reviewer
@@ -110,6 +116,7 @@ jobs:
           github-token: ${{ steps.app.outputs.token }}
           reviewer: ${{ steps.app.outputs.app-slug }}[bot]
           opencode-config: ${{ secrets.OPENCODE_CONFIG_CONTENT }}
+          mode: shadow # live once you trust its verdicts
 ```
 
 The App needs pull requests write (to post reviews), contents read and checks read on the target repo.

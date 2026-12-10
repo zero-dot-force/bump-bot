@@ -1,11 +1,23 @@
 #!/usr/bin/env bash
 # Print the numbers of the open Dependabot PRs in $REPO that need a review:
-# ones whose head commit has no review from $REVIEWER yet. With $PR set,
-# consider only that PR.
+# ones whose head commit has no review from $REVIEWER yet that counts in
+# $MODE. With $PR set, consider only that PR.
 #
-# Env: REPO, REVIEWER, GH_TOKEN; optional PR.
+# shadow: any review of the head counts.
+# live: only an approval, a change request, or one of those a person
+# dismissed. A shadow COMMENT doesn't, so a PR reviewed in shadow mode
+# gets a live review when the mode changes. A dismissed review does, so a
+# person's override isn't undone by reviewing the same commit again.
+#
+# Env: REPO, REVIEWER, GH_TOKEN; optional PR, MODE (default shadow).
 set -euo pipefail
 : "${REPO:?}" "${REVIEWER:?}"
+
+case "${MODE:-shadow}" in
+  shadow) counts='true' ;;
+  live) counts='(.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))' ;;
+  *) echo "::error::mode '$MODE' isn't supported; use shadow or live" >&2; exit 1 ;;
+esac
 
 if [ -n "${PR:-}" ]; then
   prs=$(gh api "repos/$REPO/pulls/$PR" | jq -c '[.]')
@@ -20,6 +32,6 @@ jq -c --arg repo "$REPO" '.[]
     n=$(jq -r .number <<<"$p")
     head=$(jq -r .head <<<"$p")
     reviewed=$(gh api "repos/$REPO/pulls/$n/reviews?per_page=100" --paginate \
-      --jq "[.[] | select(.user.login == \"$REVIEWER\" and .commit_id == \"$head\")] | length" | awk '{s += $1} END {print s + 0}')
+      --jq "[.[] | select(.user.login == \"$REVIEWER\" and .commit_id == \"$head\" and $counts)] | length" | awk '{s += $1} END {print s + 0}')
     [ "$reviewed" -gt 0 ] || echo "$n"
   done
