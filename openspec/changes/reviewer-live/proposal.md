@@ -28,12 +28,13 @@ The shadow design set two conditions for live mode. Evals had to cover prompt in
 ## Impact
 
 - `review/scripts/post.sh`, `select.sh`, `review.sh`, `review/action.yml`, `scripts/test-review.sh`, README.
+- Cross-repo docs are tracked in unbound-force/website#589, filed before this change merges (it extends #516, whose scope is shadow mode).
 - Callers choose the mode. unbound-force/dependency-ops switches zero-dot-force/bump-bot to live in its own PR. With `BUMP_BOT_REVIEWER` set there, the merge gate starts acting on the approvals.
 - A REQUEST_CHANGES review from the App blocks merging wherever approving reviews are required, until a maintainer dismisses it.
 
 ## Constitution Alignment
 
-Assessed against the Unbound Force org constitution.
+Assessed against the Unbound Force org constitution: principles I–V, and the Development Workflow chapter's cross-repo documentation rule.
 
 ### I. Autonomous Collaboration
 
@@ -77,3 +78,9 @@ The reviewer's constraints don't change: no tools, no token, schema-checked verd
 - the circuit breaker off.
 
 Live mode is opt-in per caller.
+
+### Development Workflow: Cross-Repo Documentation
+
+**Assessment**: PASS
+
+Live mode is user-facing — an APPROVE now flips auto-merge on — so the constitution requires a tracking issue in `unbound-force/website` before the implementing PR merges. unbound-force/website#589 is that issue; it extends #516, whose scope stops at shadow mode. Task 3.2 in tasks.md records it.

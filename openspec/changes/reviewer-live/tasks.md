@@ -14,6 +14,7 @@
 ## 3. Docs
 
 - [x] 3.1 README: both modes, overriding a live verdict, starting a repo in shadow.
+- [x] 3.2 A tracking issue in unbound-force/website for the reviewer's live-mode docs (#589), before merge.
 
 ## 4. Rollout
 
