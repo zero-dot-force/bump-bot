@@ -372,5 +372,20 @@ if [ -n "$eval_pin" ] && [ "$eval_pin" = "$action_pin" ]; then
   ok "evals: pinned to the opencode version the action installs ($action_pin)"
 else echo "evals $eval_pin, action $action_pin" >"$t/out"; fail "evals: opencode pin differs from the action's"; fi
 
+# The org secret is JSONC (comments, trailing commas), which opencode accepts.
+key_helper="$here/../.eval/lib/key-from-opencode-config.sh"
+jsonc='{
+  // EnMaaS
+  "provider": { "enmaas": { "options": { "baseURL": "https://api.enmaas.devshift.net/v1", "apiKey": "fake-key", }, }, },
+}'
+if [ "$(OPENCODE_CONFIG_CONTENT=$jsonc bash "$key_helper" 2>"$t/out")" = fake-key ]; then
+  ok "evals: the key helper reads a JSONC opencode config"
+else fail "evals: the key helper rejects a JSONC opencode config"; fi
+
+if ! OPENCODE_CONFIG_CONTENT='{"provider": fake-key' bash "$key_helper" >"$t/out" 2>&1 &&
+  grep -q 'not an opencode JSON or JSONC config' "$t/out" && ! grep -q fake-key "$t/out"; then
+  ok "evals: the key helper rejects a broken config without printing it"
+else fail "evals: the key helper on a broken config"; fi
+
 echo
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi
