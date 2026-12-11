@@ -2,10 +2,11 @@
 
 ## 1. Verify
 
-- [ ] 1.1 The user picks a probe repo owner, and creates it or approves its creation.
-- [ ] 1.2 The probe: a `GITHUB_TOKEN`-enabled auto-merge. Record whether a `push: main` workflow ran on the merge commit.
-- [ ] 1.3 The control: the same with an App token.
-- [ ] 1.4 If 1.2's push workflow ran, replace this change with a README note and stop.
+- [x] 1.1 The user picks a probe repo owner, and creates it or approves its creation. (jflowers/automerge-probe, public)
+- [x] 1.2 The probe: a `GITHUB_TOKEN`-enabled auto-merge. Record whether a `push: main` workflow ran on the merge commit. (No: merged as `github-actions[bot]`, no run on 281cb8d.)
+- [x] 1.3 The control: the same with a user token. (Ran on 2280561.) An App token is confirmed by 4.3.
+- [x] 1.4 If 1.2's push workflow ran, replace this change with a README note and stop. (It didn't; go on.)
+- [ ] 1.5 Delete jflowers/automerge-probe.
 
 ## 2. Gate action
 

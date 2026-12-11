@@ -17,9 +17,13 @@ The uf-bump-bot App's installation has `contents: write` and `pull_requests: wri
 - Merge queues. `GITHUB_TOKEN` can't enqueue at all; an App can. Merge queues are out of scope until an adopter needs them.
 - Changing what the gate checks.
 
-## Verification first
+## Verification (done 2026-12-11)
 
-A probe repo answers the open question before any code changes. The user chooses the owner.
+The probe ran in jflowers/automerge-probe, made public because a free account's private repos can't require checks or use auto-merge. Result:
+- **`GITHUB_TOKEN` PR:** merged as `github-actions[bot]`, no `push` run, head branch not deleted.
+- **User-token control:** merged as the user, `push` ran.
+
+GitHub performs an auto-merge as the identity that enabled it. The setup, for the record:
 
 Setup:
 - One required status check.
@@ -29,11 +33,11 @@ Setup:
 
 The test is a PR whose required check takes a minute. Dispatch the workflow, let the check pass, and see whether the push workflow ran on the merge commit. Running the same flow with an App token gives the control.
 
-If the push workflow runs under `GITHUB_TOKEN`, the gap doesn't exist: this change ends with a README note, and the probe repo is deleted.
+The control used a user token rather than an App token. App installation tokens are what GitHub's docs recommend for starting workflows. Task 4.3 confirms it on bump-bot's first gated merge.
 
 ## Options
 
-### A. Run the gate centrally with the App's token (recommended if the gap is real)
+### A. Run the gate centrally with the App's token (recommended)
 
 dependency-ops runs a `gate/` composite action hourly for each repo in its matrix, with an App token, the same way it runs `review/`.
 
@@ -70,8 +74,8 @@ The gate notices the merge on its next run and calls `workflow_dispatch` on the 
 
 ## Decisions
 
-- **Probe before building.** The fix is a sizeable refactor, resting on behaviour the docs don't state.
-- **A, if the gap is real.** It is the only option that keeps the key in one environment and needs nothing from the target repo's workflows.
+- **Probe before building.** The fix is a sizeable refactor, resting on behaviour the docs don't state. The probe confirmed it.
+- **A.** It is the only option that keeps the key in one environment and needs nothing from the target repo's workflows.
 - **The compare API replaces `dependency-review-action`.** Use `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`, failing on any added dependency with a vulnerability. The action can't review another repository, and the API is what it calls.
 - **One gate per repo.** When dependency-ops gates a repo, that repo's in-repo caller is removed. A second gate would see auto-merge "on by someone else" and leave it alone, so it does no harm, but it adds noise.
 
