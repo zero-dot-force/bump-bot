@@ -13,7 +13,7 @@
 - [ ] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection, facts, repo checks and apply steps, with `repository` and `github-token` inputs.
 - [ ] 2.2 Dependency review through the dependency graph compare API.
 - [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with `GITHUB_TOKEN`, with the same inputs and triggers.
-- [ ] 2.4 `scripts/test-merge-gate.sh`: cover the scripts, including a vulnerable added dependency and another repository.
+- [ ] 2.4 `scripts/test-merge-gate.sh`: cover the scripts, including a vulnerable added dependency, another repository, and the disable path — auto-merge the acting identity enabled turns off when a condition stops holding, and auto-merge someone else enabled stays untouched.
 
 ## 3. Docs
 

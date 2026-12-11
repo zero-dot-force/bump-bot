@@ -2,7 +2,7 @@
 
 ### Requirement: The gate runs on any repository with the token it is given
 
-The gate MUST take the target repository and the token from its inputs, and MUST use that token for every read and for turning auto-merge on and off.
+The gate MUST take the target repository and the token from its inputs, and MUST use that token for every read and for turning auto-merge on and off. Turning auto-merge off MUST key on the login the token authenticates as: the gate turns off the auto-merge enabled by that identity, and leaves alone the auto-merge enabled by anyone else.
 
 #### Scenario: Gating another repository
 - **GIVEN** a token for repository R and a Dependabot PR in R that meets every condition
@@ -13,6 +13,18 @@ The gate MUST take the target repository and the token from its inputs, and MUST
 - **GIVEN** a Dependabot PR in repository R that adds a dependency with a known vulnerability
 - **WHEN** the gate runs from another repository
 - **THEN** auto-merge stays off, and the log names the vulnerable dependency
+
+#### Scenario: Turning off auto-merge the gate enabled
+
+- **GIVEN** a PR in repository R with auto-merge on, enabled by the acting token's identity, and a condition that has stopped holding
+- **WHEN** the gate runs again from another repository with that token
+- **THEN** auto-merge is off for the PR
+
+#### Scenario: Leaving alone auto-merge someone else enabled
+
+- **GIVEN** a PR in repository R with auto-merge on, enabled by an identity other than the acting token's
+- **WHEN** the gate runs from another repository and a condition has stopped holding
+- **THEN** auto-merge stays on, and the log names the actual enabler
 
 ### Requirement: A merge the gate enables with an App token starts push workflows
 
