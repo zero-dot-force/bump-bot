@@ -18,6 +18,7 @@
 ## 3. Docs
 
 - [ ] 3.1 README: the two ways to run the gate, the push-workflow gap with `GITHUB_TOKEN`, the App permissions for the central gate, and where the breaker variable must be set.
+- [ ] 3.2 Open the cross-repo documentation tracker in unbound-force/website before the implementing PR merges, house title: "docs: bump-bot merge gate — central App-token gate, push-workflow gap on GITHUB_TOKEN, breaker relocation (gate-app-token)".
 
 ## 4. Rollout
 

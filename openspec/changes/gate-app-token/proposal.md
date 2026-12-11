@@ -51,6 +51,7 @@ The first gated merge would have been zero-dot-force/bump-bot#23, around 2026-12
 - **The breaker:**
   - It is still `BUMP_BOT_BREAKER`, read by the gate job in dependency-ops.
   - An org-level variable reaches dependency-ops as before. A repo-level one in a target repo no longer does; the README says so.
+- **unbound-force/website:** the docs this change owes — the two ways to run the gate, the push-workflow gap with `GITHUB_TOKEN`, and where the breaker variable must be set — live there under a per-change tracker opened before the implementing PR merges (task 3.2).
 
 ## Constitution Alignment
 
@@ -77,3 +78,9 @@ The gate keeps logging each condition per PR. Auto-merge shows the App as the ac
 **Assessment**: PASS
 
 The gate's logic moves into scripts that `scripts/test-merge-gate.sh` runs against recorded API responses, as `test-review.sh` does for the reviewer. The probe repo verifies the GitHub behaviour this rests on.
+
+### Development Workflow: Cross-Repo Documentation
+
+**Assessment**: PASS
+
+The change is user-facing — a second, central way to run the gate, the documented push-workflow gap on the `GITHUB_TOKEN` path, and the breaker's relocation out of target repos — so task 3.2 opens the per-change tracker in `unbound-force/website` before the implementing PR merges.
