@@ -8,11 +8,15 @@ The merge gate turns on auto-merge with `GITHUB_TOKEN`. GitHub says events cause
 
 The change lands silently, and the next person's merge sets those workflows off for both.
 
-The docs don't say whose identity performs an auto-merge, so this is expected but unverified. No PR in unbound-force, zero-dot-force or jflowers has merged that way yet. The first will be zero-dot-force/bump-bot#23, around 2026-12-21. Every adopter whose main runs workflows on push is exposed, and for UF that is most repos.
+The docs don't say whose identity performs an auto-merge, so a probe settled it on 2026-12-11 (jflowers/automerge-probe):
+- **Auto-merge turned on with `GITHUB_TOKEN` (PR 1):** the merge was performed as `github-actions[bot]`, and no `push` workflow ran on the merge commit (281cb8d). The PR's head branch wasn't deleted either, despite the repo setting.
+- **Control, auto-merge turned on by a user (PR 2):** the merge was performed as that user, and the `push` workflow ran on 2280561.
+
+The first gated merge would have been zero-dot-force/bump-bot#23, around 2026-12-21. Every adopter whose main runs workflows on push is exposed, and for UF that is most repos.
 
 ## What Changes
 
-1. **Verify the gap first**, on a probe repo, before 2026-12-21. If merges by a `GITHUB_TOKEN`-enabled auto-merge do start push workflows, this change stops at a README note.
+1. **Verified:** the gap is real (see Why).
 2. **The gate's logic becomes a composite action, `gate/`**, like `review/`.
    - Inputs:
      - `repository`
