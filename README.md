@@ -110,6 +110,10 @@ jobs:
           private-key: ${{ secrets.BUMP_BOT_APP_KEY }}
           owner: my-org
           repositories: my-repo
+          # The run needs no more than this, whatever the App is granted.
+          permission-contents: read
+          permission-pull-requests: write
+          permission-checks: read
       - uses: zero-dot-force/bump-bot/review@<sha> # <tag>
         with:
           repository: my-org/my-repo
@@ -119,7 +123,10 @@ jobs:
           mode: shadow # live once you trust its verdicts
 ```
 
-The App needs pull requests write (to post reviews), contents read and checks read on the target repo.
+The App needs pull requests write (to post reviews), checks read, and contents on the target repo:
+
+- **Shadow:** contents read.
+- **Live, where the branch requires an approving review:** contents write. GitHub counts approvals only from accounts with write access, and it judges the App by its installation, not by the token a run uses. Keep each run's token at contents read, as above.
 
 `opencode-config` is a full opencode config (provider, model, API key), as gaze's AI report takes it. It reaches only the opencode run.
 
