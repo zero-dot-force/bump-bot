@@ -10,10 +10,10 @@
 
 ## 2. Gate action
 
-- [ ] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection, facts, repo checks and apply steps, with `repository` and `github-token` inputs.
-- [ ] 2.2 Dependency review through the dependency graph compare API.
-- [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with `GITHUB_TOKEN`, with the same inputs and triggers.
-- [ ] 2.4 `scripts/test-merge-gate.sh`: cover the scripts, including a vulnerable added dependency, a moderate-severity advisory (the declared floor blocks every severity), an API-error fixture — graph disabled, rate limit, 5xx, 403, malformed response: auto-merge stays off and the log names the error — another repository, and the disable path — auto-merge the acting identity enabled turns off when a condition stops holding, and auto-merge someone else enabled stays untouched.
+- [x] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection, facts, repo checks and apply steps, with `repository` and `github-token` inputs.
+- [x] 2.2 Dependency review through the dependency graph compare API.
+- [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with `GITHUB_TOKEN`, with the same inputs and triggers. It pins `gate/` by SHA, so it follows in a second PR once `gate/` is on main.
+- [ ] 2.4 `scripts/test-gate.sh`: cover the scripts, including a vulnerable added dependency, a moderate-severity advisory (the declared floor blocks every severity), an API-error fixture — graph disabled, rate limit, 5xx, 403, malformed response: auto-merge stays off and the log names the error — another repository, and the disable path — auto-merge the acting identity enabled turns off when a condition stops holding, and auto-merge someone else enabled stays untouched. `scripts/test-merge-gate.sh` keeps covering the workflow until 2.3.
 
 ## 3. Docs
 

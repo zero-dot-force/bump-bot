@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Checks that the repo can auto-merge safely: auto-merge and the merge method
+# are allowed, and the base branch requires at least one status check.
+# Env: REPO, BASE, METHOD, GH_TOKEN.
+set -euo pipefail
+case $METHOD in
+  rebase | squash | merge) ;;
+  *) echo "::error::merge_method must be rebase, squash or merge, not '$METHOD'"; exit 1 ;;
+esac
+missing=()
+settings=$(gh api "repos/$REPO" --jq "[.allow_auto_merge, .allow_${METHOD}_merge] | @tsv")
+read -r auto allowed <<<"$settings"
+[ "$auto" = true ] || missing+=("auto-merge is off for $REPO")
+[ "$allowed" = true ] || missing+=("$METHOD merges are off for $REPO")
+# Required checks, from rulesets and from classic branch protection.
+ruleset=$(gh api "repos/$REPO/rules/branches/$BASE" \
+  --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]] | length')
+classic=$(gh api "repos/$REPO/branches/$BASE" \
+  --jq '[.protection.required_status_checks.contexts // [] | .[]] | length')
+if [ "$((ruleset + classic))" -eq 0 ]; then
+  missing+=("$BASE requires no status checks, so auto-merge would merge before CI")
+fi
+if [ "${#missing[@]}" -gt 0 ]; then
+  for m in "${missing[@]}"; do echo "::error::$m"; done
+  exit 1
+fi
+echo "$BASE requires $((ruleset + classic)) check(s); $METHOD auto-merge is allowed"
+

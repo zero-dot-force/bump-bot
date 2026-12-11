@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# Runs the gate action's scripts (gate/scripts) against a fake gh that
+# answers `gh api <path> [--jq expr]` from fixture JSON and logs `gh pr`
+# calls. Nothing touches the network.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+scripts=$here/../gate/scripts
+
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+mkdir -p "$t/bin" "$t/api"
+fails=0
+ok() { echo "ok   $1"; }
+fail() { echo "FAIL $1"; sed 's/^/     /' "$t/out"; fails=$((fails + 1)); }
+
+cat >"$t/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# gh api <path> [--paginate] [--jq expr] | gh pr <anything> (logged)
+if [ "$1" = pr ]; then echo "gh $*" >>"$FAKE_API/calls"; exit 0; fi
+[ "$1" = api ] || { echo "fake gh: $*" >&2; exit 1; }
+shift
+path="" jq_expr="."
+while (($#)); do
+  case $1 in
+    --jq) jq_expr=$2; shift ;;
+    --paginate) ;;
+    *) path=$1 ;;
+  esac
+  shift
+done
+f=$FAKE_API/$(echo "$path" | tr '/?&=' '____').json
+[ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
+jq -r "$jq_expr" "$f"
+EOF
+chmod +x "$t/bin/gh"
+export PATH=$t/bin:$PATH FAKE_API=$t/api
+
+api() { cat >"$t/api/$(echo "$1" | tr '/?&=' '____').json"; }
+calls() { cat "$t/api/calls" 2>/dev/null || true; }
+
+# --- fixtures ---------------------------------------------------------------
+HEAD=aaaa1111 OLD=bbbb2222
+NOW=$(jq -n '"2026-12-01T00:00:00Z" | fromdateiso8601')
+export NOW
+
+# pr [age days] [head ref] [author] [head repo] [auto-merge enabled by]
+pr() {
+  jq -n --arg created "$(jq -rn --argjson s "$((NOW - ${1:-30} * 86400))" '$s | todateiso8601')" \
+    --arg ref "${2:-dependabot/go_modules/golang.org/x/net-0.40.0}" --arg user "${3:-dependabot[bot]}" \
+    --arg repo "${4:-o/r}" --arg auto "${5:-}" --arg head "$HEAD" '{
+      user: {login: $user}, state: "open", created_at: $created, html_url: "https://github.com/o/r/pull/7",
+      head: {sha: $head, ref: $ref, repo: {full_name: $repo}}, base: {sha: "cccc", ref: "main"},
+      auto_merge: (if $auto == "" then null else {enabled_by: {login: $auto}} end)}' | api repos/o/r/pulls/7
+}
+# commit <update types...>: one Dependabot commit, verified, on HEAD
+commit() {
+  local meta="" ty
+  for ty in "$@"; do
+    meta+="- dependency-name: dep-$ty
+  dependency-version: 1.0.0
+  dependency-type: direct:production
+  update-type: version-update:semver-$ty
+"
+  done
+  jq -n --arg head "$HEAD" --arg msg "bump things
+
+---
+updated-dependencies:
+$meta...
+
+Signed-off-by: dependabot[bot] <support@github.com>" \
+    '[{sha: $head, author: {login: "dependabot[bot]"}, commit: {message: $msg, verification: {verified: true}}}]' |
+    api "repos/o/r/pulls/7/commits?per_page=100"
+}
+# reviews <login:STATE:sha>...
+reviews() {
+  jq -n '[$ARGS.positional[] | split(":") | {user: {login: .[0]}, state: .[1], commit_id: .[2]}]' --args "$@" |
+    api "repos/o/r/pulls/7/reviews?per_page=100"
+}
+happy() { pr; commit minor; reviews "bump-bot[bot]:APPROVED:$HEAD"; }
+
+# --- select -----------------------------------------------------------------
+sel() { REPO=o/r PR=${1:-} bash "$scripts/select.sh" 2>"$t/out" | tr '\n' ' '; }
+check_sel() { if [ "$1" = "$2" ]; then ok "select: $3"; else fail "select: $3 (got '$1')"; fi; }
+check_sel "$(sel 7)" "7 " "a named PR"
+jq -n '[{number: 1, user: {login: "dependabot[bot]"}}, {number: 2, user: {login: "someone"}}, {number: 3, user: {login: "dependabot[bot]"}}]' |
+  api "repos/o/r/pulls?state=open&per_page=100"
+check_sel "$(sel)" "1 3 " "a sweep finds every open Dependabot PR"
+if sel "7; rm -rf /" >/dev/null && ! grep -q "must be a number" "$t/out"; then fail "select: rejects a PR that isn't a number"; else ok "select: rejects a PR that isn't a number"; fi
+
+# --- facts ------------------------------------------------------------------
+facts() { # [cooldowns] [breaker] -> "want" or "skip", reasons in $t/o
+  : >"$t/o"
+  REPO=o/r PR=7 REVIEWER="bump-bot[bot]" COOLDOWNS=${1:-"patch=3 minor=7 major=14 github_actions=14"} \
+    BREAKER=${2:-off} OUT=$t/o bash "$scripts/facts.sh" >"$t/out" 2>&1 || return 1
+  if grep -q '^skip=true' "$t/o"; then echo skip; else sed -n 's/^want=//p' "$t/o"; fi
+}
+check() { # <want> <reason substring or -> <label> [facts args...]
+  local want=$1 why=$2 label=$3 got
+  shift 3
+  got=$(facts "$@") || { fail "facts: $label (errored)"; return; }
+  if [ "$got" = "$want" ] && { [ "$why" = - ] || grep -q -- "$why" "$t/o"; }; then
+    ok "facts: $label"
+  else
+    fail "facts: $label (got $got)"
+  fi
+}
+
+happy
+check on - "minor, past its cooldown, approved on the head SHA"
+if grep -q '^base_ref=main$' "$t/o"; then ok "facts: outputs the base branch"; else fail "facts: outputs the base branch"; fi
+
+pr 30 dependabot/go_modules/x "someone"
+check skip - "a person's PR is skipped"
+pr 30 dependabot/go_modules/x "dependabot[bot]" "fork/r"
+check skip - "a branch in another repo is skipped"
+
+happy
+jq '.[0].author.login = "someone"' "$t/api/repos_o_r_pulls_7_commits_per_page_100.json" | api "repos/o/r/pulls/7/commits?per_page=100"
+check off "aren't Dependabot's own" "a person's commit on the branch"
+happy
+jq '.[0].commit.verification.verified = false' "$t/api/repos_o_r_pulls_7_commits_per_page_100.json" | api "repos/o/r/pulls/7/commits?per_page=100"
+check off "aren't Dependabot's own" "an unverified commit"
+
+happy
+jq '.[0].commit.message = "no metadata here"' "$t/api/repos_o_r_pulls_7_commits_per_page_100.json" | api "repos/o/r/pulls/7/commits?per_page=100"
+check off "update type unknown" "no Dependabot metadata"
+happy
+commit patch major
+pr 10
+check off "of 14d for major" "a group takes its highest update type"
+happy
+commit patch digest
+check off "update type unknown" "an unknown type in a group"
+
+happy
+pr 5
+check off "cooldown: open 120h of 7d for minor" "inside the cooldown"
+pr 10 dependabot/github_actions/actions/checkout-5
+check off "of 14d for minor in github_actions" "an ecosystem's longer cooldown wins"
+pr 15 dependabot/github_actions/actions/checkout-5
+check on - "past the ecosystem's cooldown"
+pr 4 dependabot/go_modules/x
+commit patch
+check on - "patch past its 3 days"
+commit major
+check off "major updates never merge" "an update type with no cooldown" "patch=3 minor=7"
+
+happy
+reviews
+check off "no review from bump-bot" "no review"
+reviews "someone:APPROVED:$HEAD"
+check off "no review from bump-bot" "approved by someone else"
+reviews "bump-bot[bot]:APPROVED:$OLD"
+check off "approved an older commit" "an approval of an older commit"
+reviews "bump-bot[bot]:APPROVED:$HEAD" "bump-bot[bot]:CHANGES_REQUESTED:$HEAD"
+check off "latest review is CHANGES_REQUESTED" "a later request for changes"
+reviews "bump-bot[bot]:APPROVED:$HEAD" "bump-bot[bot]:COMMENTED:$HEAD"
+check on - "a later comment doesn't undo the approval"
+reviews "bump-bot[bot]:APPROVED:$HEAD" "bump-bot[bot]:DISMISSED:$HEAD"
+check off "latest review is DISMISSED" "a dismissed approval"
+
+happy
+check off "circuit breaker is 'on'" "the breaker stops merges" "patch=3 minor=7" on
+pr 1
+reviews
+check off "no review.*circuit breaker" "every reason is reported" "patch=3 minor=7" on
+
+if facts "minor=seven" >/dev/null; then fail "facts: rejects bad cooldowns"; else ok "facts: rejects bad cooldowns"; fi
+
+# --- repo -------------------------------------------------------------------
+repo() { REPO=o/r BASE=main METHOD=${1:-rebase} bash "$scripts/repo.sh" >"$t/out" 2>&1; }
+settings() { echo "{\"allow_auto_merge\": $1, \"allow_rebase_merge\": $2, \"allow_squash_merge\": true}" | api repos/o/r; }
+ruleset_checks() {
+  jq -n --argjson n "$1" '[{type: "deletion"}] + if $n > 0 then [{type: "required_status_checks",
+    parameters: {required_status_checks: [range($n) | {context: "c\(.)"}]}}] else [] end' | api repos/o/r/rules/branches/main
+}
+classic_checks() {
+  jq -n --argjson n "$1" 'if $n > 0 then {protection: {required_status_checks: {contexts: [range($n) | "k\(.)"]}}}
+    else {protection: {enabled: false}} end' | api repos/o/r/branches/main
+}
+settings true true; ruleset_checks 1; classic_checks 0
+if repo && grep -q "requires 1 check" "$t/out"; then ok "repo: a ruleset check passes"; else fail "repo: a ruleset check passes"; fi
+ruleset_checks 0; classic_checks 2
+if repo && grep -q "requires 2 check" "$t/out"; then ok "repo: classic protection passes"; else fail "repo: classic protection passes"; fi
+ruleset_checks 0; classic_checks 0
+if ! repo && grep -q "merge before CI" "$t/out"; then ok "repo: no required checks fails"; else fail "repo: no required checks fails"; fi
+settings false true; ruleset_checks 1
+if ! repo && grep -q "auto-merge is off" "$t/out"; then ok "repo: auto-merge off fails"; else fail "repo: auto-merge off fails"; fi
+settings true false
+if ! repo && grep -q "rebase merges are off" "$t/out"; then ok "repo: rebase off fails"; else fail "repo: rebase off fails"; fi
+if repo squash; then ok "repo: squash allowed when rebase is off"; else fail "repo: squash allowed when rebase is off"; fi
+if ! repo fastforward && grep -q "merge_method must be" "$t/out"; then ok "repo: a bad method fails"; else fail "repo: a bad method fails"; fi
+
+# --- dependency review --------------------------------------------------------
+# changes <change_type:name:vulnerable(0/1)>...
+changes() {
+  jq -n '[$ARGS.positional[] | split(":") | {change_type: .[0], name: .[1], version: "1.0.0", ecosystem: "gomod",
+    vulnerabilities: (if .[2] == "1" then [{severity: "high", advisory_ghsa_id: "GHSA-xxxx", advisory_summary: "bad"}] else [] end)}]' \
+    --args "$@" | api "repos/o/r/dependency-graph/compare/cccc...$HEAD"
+}
+dr() { REPO=o/r BASE_SHA=cccc HEAD_SHA=$HEAD bash "$scripts/depreview.sh" >"$t/out" 2>&1; }
+changes added:x/net:0 removed:x/old:0
+if dr && grep -q "1 added, no known" "$t/out"; then ok "depreview: a clean update passes"; else fail "depreview: a clean update passes"; fi
+changes added:x/net:1
+if ! dr && grep -q "x/net@1.0.0 (gomod): high GHSA-xxxx" "$t/out"; then ok "depreview: a vulnerable added dependency fails, named"; else fail "depreview: a vulnerable added dependency fails, named"; fi
+changes removed:x/old:1 added:x/new:0
+if dr; then ok "depreview: removing a vulnerable dependency passes"; else fail "depreview: removing a vulnerable dependency passes"; fi
+rm -f "$t/api/repos_o_r_dependency-graph_compare_cccc...$HEAD.json"
+if ! dr && grep -q "didn't answer" "$t/out"; then ok "depreview: no dependency graph fails closed"; else fail "depreview: no dependency graph fails closed"; fi
+
+# --- apply ------------------------------------------------------------------
+apply() { # <want> <auto_by> [repo outcome] [review outcome] [self] -> gh pr calls
+  rm -f "$t/api/calls"
+  URL=https://github.com/o/r/pull/7 HEAD_SHA=$HEAD AUTO_BY=$2 WANT=$1 WHY="a reason" \
+    REPO_OK=${3:-success} REVIEW_OK=${4:-success} METHOD=rebase SELF=${5:-github-actions[bot]} bash "$scripts/apply.sh" >"$t/out" 2>&1
+  calls
+}
+check_apply() { if [ "$1" = "$2" ]; then ok "apply: $3"; else fail "apply: $3 (got '$1')"; fi; }
+check_apply "$(apply on "")" "gh pr merge --auto --rebase --match-head-commit $HEAD https://github.com/o/r/pull/7" "turns auto-merge on, pinned to the head SHA"
+check_apply "$(apply on "github-actions[bot]")" "" "leaves auto-merge that's already on"
+check_apply "$(apply off "github-actions[bot]")" "gh pr merge --disable-auto https://github.com/o/r/pull/7" "turns its own auto-merge off"
+check_apply "$(apply off "someone")" "" "leaves a person's auto-merge alone"
+check_apply "$(apply off "")" "" "nothing to do when off and off"
+check_apply "$(apply on "" success failure)" "" "a failed dependency review keeps it off"
+check_apply "$(apply on "github-actions[bot]" failure)" "gh pr merge --disable-auto https://github.com/o/r/pull/7" "a failed repo check turns it off"
+
+check_apply "$(apply off "app[bot]" success success "app[bot]")" "gh pr merge --disable-auto https://github.com/o/r/pull/7" "turns off what its own login turned on"
+check_apply "$(apply off "github-actions[bot]" success success "app[bot]")" "" "leaves another gate's auto-merge alone"
+
+# --- gate.sh, end to end -------------------------------------------------------
+gate() { # [pr] -> gh pr calls
+  rm -f "$t/api/calls"
+  REPO=o/r PR=${1:-7} REVIEWER="bump-bot[bot]" COOLDOWNS="patch=3 minor=7" BREAKER=off METHOD=rebase \
+    DEPENDENCY_REVIEW=${DR:-true} SELF="app[bot]" bash "$scripts/gate.sh" >"$t/out" 2>&1
+}
+happy; settings true true; ruleset_checks 1; classic_checks 0; changes added:x/net:0
+if gate && [ "$(calls)" = "gh pr merge --auto --rebase --match-head-commit $HEAD https://github.com/o/r/pull/7" ]; then
+  ok "gate: turns auto-merge on when everything holds"; else fail "gate: turns auto-merge on when everything holds"; fi
+changes added:x/net:1
+if ! gate && [ -z "$(calls)" ] && grep -q "the gate failed for #7" "$t/out"; then
+  ok "gate: a vulnerable dependency keeps it off and fails the run"; else fail "gate: a vulnerable dependency keeps it off and fails the run"; fi
+if DR=false gate && [ -n "$(calls)" ]; then ok "gate: dependency-review false skips the check"; else fail "gate: dependency-review false skips the check"; fi
+changes added:x/net:0; pr 30 dependabot/go_modules/x "someone"
+if gate && [ -z "$(calls)" ]; then ok "gate: a person's PR is left alone"; else fail "gate: a person's PR is left alone"; fi
+happy; pr 1 "" "" "" "app[bot]"
+if gate && [ "$(calls)" = "gh pr merge --disable-auto https://github.com/o/r/pull/7" ]; then
+  ok "gate: turns its own auto-merge off inside the cooldown"; else fail "gate: turns its own auto-merge off inside the cooldown"; fi
+happy
+if REPO=o/r REVIEWER=x SELF="" METHOD=rebase bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "SELF is empty" "$t/out"; then
+  fail "gate: refuses an empty gate login"; else ok "gate: refuses an empty gate login"; fi
+mkdir -p "$t/noyq" # PATH with gh, jq, bash and dirname, but no yq
+for exe in gh jq bash dirname; do ln -s "$(command -v "$exe")" "$t/noyq/$exe"; done
+if PATH="$t/noyq" REPO=o/r REVIEWER=x SELF=y METHOD=rebase DEPENDENCY_REVIEW=true bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "yq is required" "$t/out"; then
+  fail "gate: fails loudly when yq is missing"; else ok "gate: fails loudly when yq is missing"; fi
+
+if [ "$fails" -gt 0 ]; then
+  echo "$fails failure(s)"
+  exit 1
+fi
+echo "all passed"
