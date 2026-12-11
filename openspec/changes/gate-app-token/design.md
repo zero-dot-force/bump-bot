@@ -1,0 +1,82 @@
+# Design: Merge with a token whose events start workflows
+
+## Context
+
+`merge-gate.yml` turns auto-merge on and off with `gh pr merge --auto --match-head-commit` using `GITHUB_TOKEN`. GitHub's "GITHUB_TOKEN" docs say its events "will not create a new workflow run", with exceptions for `workflow_dispatch`, `repository_dispatch` and approval-gated `pull_request` runs. The auto-merge docs don't say whose identity performs the merge. The Dependabot automation docs show a `GITHUB_TOKEN` auto-merge without mentioning downstream workflows.
+
+The uf-bump-bot App's installation has `contents: write` and `pull_requests: write`. Its key is only in dependency-ops' `bump-bot` environment, which only dependency-ops' main can use. GitHub's docs recommend an App installation token or a PAT "to trigger events that require a token".
+
+## Goals / Non-Goals
+
+### Goals
+- A merge the gate enables starts the base branch's `push` workflows, as a person's merge would.
+- The App key stays in dependency-ops.
+- One gate implementation for adopters with and without an App.
+
+### Non-Goals
+- Merge queues. `GITHUB_TOKEN` can't enqueue at all; an App can. Merge queues are out of scope until an adopter needs them.
+- Changing what the gate checks.
+
+## Verification first
+
+A probe repo answers the open question before any code changes. The user chooses the owner.
+
+Setup:
+- One required status check.
+- Auto-merge allowed.
+- A `push: main` workflow that only logs.
+- A `workflow_dispatch` workflow that runs `gh pr merge --auto --rebase` on a given PR with `GITHUB_TOKEN`.
+
+The test is a PR whose required check takes a minute. Dispatch the workflow, let the check pass, and see whether the push workflow ran on the merge commit. Running the same flow with an App token gives the control.
+
+If the push workflow runs under `GITHUB_TOKEN`, the gap doesn't exist: this change ends with a README note, and the probe repo is deleted.
+
+## Options
+
+### A. Run the gate centrally with the App's token (recommended if the gap is real)
+
+dependency-ops runs a `gate/` composite action hourly for each repo in its matrix, with an App token, the same way it runs `review/`.
+
+- **For:**
+  - The key doesn't spread.
+  - Auto-merge is enabled by the App, whose events start workflows.
+  - It mirrors the reviewer, so it adds one more job rather than a new pattern.
+- **Against:**
+  - Hourly rather than event-driven.
+  - The dependency review step has to change.
+  - The gate code has to move out of the reusable workflow into scripts.
+
+### B. Keep the gate in each repo, with an App token from a secret
+
+The reusable workflow takes an optional token secret. For UF that means the App key, or a token minted from it, as an org or repo secret.
+
+- **Against:** any workflow in a target repo can read the secret. A collaborator with write access could exfiltrate a key that writes contents across every installed repo. Rejected for UF; acceptable for an adopter with one repo who accepts the risk.
+
+### C. Dispatch the push workflows after the merge
+
+The gate notices the merge on its next run and calls `workflow_dispatch` on the base branch's push workflows; `workflow_dispatch` is allowed from `GITHUB_TOKEN`.
+
+- **Against:**
+  - Every push workflow needs a `workflow_dispatch` trigger.
+  - The gate has to know which workflows those are.
+  - Tools that read the push event (release-please, changelog generators) see a different event.
+
+  Rejected.
+
+### D. Accept the gap and document it
+
+- **For:** no work.
+- **Against:** releases and deploys silently wait for the next human merge. Fallback if A is declined.
+
+## Decisions
+
+- **Probe before building.** The fix is a sizeable refactor, resting on behaviour the docs don't state.
+- **A, if the gap is real.** It is the only option that keeps the key in one environment and needs nothing from the target repo's workflows.
+- **The compare API replaces `dependency-review-action`.** Use `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`, failing on any added dependency with a vulnerability. The action can't review another repository, and the API is what it calls.
+- **One gate per repo.** When dependency-ops gates a repo, that repo's in-repo caller is removed. A second gate would see auto-merge "on by someone else" and leave it alone, so it does no harm, but it adds noise.
+
+## Risks / Trade-offs
+
+- **A token that can merge** exists for the gate job's duration, in dependency-ops only. The gate job runs no model and checks out no PR code.
+- **A gate outage stops merges, not reviews.** If dependency-ops' gate job fails, nothing merges until it's fixed. That fails closed.
+- **An hour to turn auto-merge off** after a condition stops holding. A new head can't merge on an old approval anyway (`--match-head-commit`, stale-review dismissal). The breaker takes up to an hour to bite instead of minutes. A person can still turn auto-merge off by hand at once.
