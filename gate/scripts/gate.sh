@@ -14,6 +14,13 @@ case ${DEPENDENCY_REVIEW:-true} in true | false) ;; *)
   echo "::error::dependency-review must be true or false, not '$DEPENDENCY_REVIEW'"; exit 1 ;;
 esac
 
+# gh and jq ship with GitHub runner images; yq does not, and this action
+# installs it. facts.sh needs yq for every PR, and its `|| deps='[]'` fallback
+# swallows a missing tool silently, so assert all three up front.
+for tool in gh jq yq; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "::error::$tool is required by the gate but not on PATH"; exit 1; }
+done
+
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 get() { sed -n "s/^$1=//p" "$t/facts" | tail -1; }

@@ -250,6 +250,10 @@ if gate && [ "$(calls)" = "gh pr merge --disable-auto https://github.com/o/r/pul
 happy
 if REPO=o/r REVIEWER=x SELF="" METHOD=rebase bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "SELF is empty" "$t/out"; then
   fail "gate: refuses an empty gate login"; else ok "gate: refuses an empty gate login"; fi
+mkdir -p "$t/noyq" # PATH with gh, jq, bash and dirname, but no yq
+for exe in gh jq bash dirname; do ln -s "$(command -v "$exe")" "$t/noyq/$exe"; done
+if PATH="$t/noyq" REPO=o/r REVIEWER=x SELF=y METHOD=rebase DEPENDENCY_REVIEW=true bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "yq is required" "$t/out"; then
+  fail "gate: fails loudly when yq is missing"; else ok "gate: fails loudly when yq is missing"; fi
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)"

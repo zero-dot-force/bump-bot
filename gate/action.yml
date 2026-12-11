@@ -53,6 +53,33 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Install yq
+      shell: bash
+      run: |
+        # Install yq v4.53.2, the version mise.toml pins for local runs, so
+        # the tested runtime is the shipped runtime (CI-003). The sha256
+        # digests were resolved from the upstream release API at authoring
+        # time (CI-002). Runner images ship gh and jq but not yq; gate.sh
+        # asserts all three.
+        set -euo pipefail
+        case "$(uname -s)" in
+          Linux) ;;
+          *) echo "::error::the pinned yq install supports Linux runners only, not $(uname -s)"; exit 1 ;;
+        esac
+        case "$(uname -m)" in
+          x86_64) arch=amd64 ;;
+          aarch64) arch=arm64 ;;
+          *) echo "::error::unsupported runner architecture for the pinned yq install: $(uname -m)"; exit 1 ;;
+        esac
+        case $arch in
+          amd64) digest=d56bf5c6819e8e696340c312bd70f849dc1678a7cda9c2ad63eebd906371d56b ;;
+          arm64) digest=03061b2a50c7a498de2bbb92d7cb078ce433011f085a4994117c2726be4106ea ;;
+        esac
+        curl -fsSL -o "$RUNNER_TEMP/yq" "https://github.com/mikefarah/yq/releases/download/v4.53.2/yq_linux_$arch"
+        printf '%s  %s\n' "$digest" "$RUNNER_TEMP/yq" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/gate-bin"
+        install -m 0755 "$RUNNER_TEMP/yq" "$RUNNER_TEMP/gate-bin/yq"
+        echo "$RUNNER_TEMP/gate-bin" >> "$GITHUB_PATH"
     - name: Gate
       shell: bash
       env:
