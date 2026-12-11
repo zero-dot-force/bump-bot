@@ -1,0 +1,68 @@
+name: bump-bot merge gate
+description: >-
+  Turns auto-merge on for the open Dependabot PRs in one repository when every
+  gate condition holds (Dependabot's own verified commits, a known update
+  type past its cooldown, the reviewer's approval of the head, the breaker
+  off, safe repo settings, no known vulnerabilities), and off again when one
+  stops holding. Deterministic: no model, no secrets beyond the token.
+
+inputs:
+  repository:
+    description: The repository to gate, as owner/name.
+    required: true
+  github-token:
+    description: >-
+      A token with contents write and pull requests write on the repository.
+      The merge is performed as this identity, so use a GitHub App
+      installation token: a merge enabled with GITHUB_TOKEN starts no push
+      workflows on the base branch.
+    required: true
+  gate-login:
+    description: >-
+      The token's login, e.g. my-app[bot], or github-actions[bot] for
+      GITHUB_TOKEN. The gate only turns off auto-merge this login turned on.
+    required: true
+  reviewer:
+    description: "The login whose approval counts: your reviewer App's bot login, e.g. my-app[bot]."
+    required: true
+  cooldowns:
+    description: >-
+      Days a PR stays open before it can merge, as key=days. Keys are update
+      types (patch, minor, major) and Dependabot ecosystems from the branch
+      name (github_actions, go_modules, npm_and_yarn, ...). An update type
+      with no key never merges.
+    required: false
+    default: patch=3 minor=7 major=14 github_actions=14
+  breaker:
+    description: The circuit breaker. Anything but 'off' stops merges. Pass the BUMP_BOT_BREAKER variable.
+    required: false
+    default: "off"
+  merge-method:
+    description: rebase, squash or merge.
+    required: false
+    default: rebase
+  dependency-review:
+    description: Block on known vulnerabilities in added dependencies (needs the dependency graph).
+    required: false
+    default: "true"
+  pr:
+    description: Gate only this PR number. Empty gates every open Dependabot PR.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Gate
+      shell: bash
+      env:
+        REPO: ${{ inputs.repository }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        SELF: ${{ inputs.gate-login }}
+        REVIEWER: ${{ inputs.reviewer }}
+        COOLDOWNS: ${{ inputs.cooldowns }}
+        BREAKER: ${{ inputs.breaker }}
+        METHOD: ${{ inputs.merge-method }}
+        DEPENDENCY_REVIEW: ${{ inputs.dependency-review }}
+        PR: ${{ inputs.pr }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/gate.sh"

@@ -135,9 +135,10 @@ else ev | grep '^## Package' >>"$t/out"; fail "evidence: package order"; fi
 # The reviewer reads Dependabot's metadata with the merge gate's own lines.
 gate_lines=$(grep -E "^ *(meta=\\\$\(awk|deps=\\\$\(yq)" "$here/../.github/workflows/merge-gate.yml" | sed 's/^ *//')
 ev_lines=$(grep -E "^ *(meta=\\\$\(awk|deps=\\\$\(yq)" "$scripts/evidence.sh" | sed 's/^ *//')
-if [ -n "$gate_lines" ] && [ "$gate_lines" = "$ev_lines" ]; then
+action_lines=$(grep -E "^ *(meta=\\\$\(awk|deps=\\\$\(yq)" "$here/../gate/scripts/facts.sh" | sed 's/^ *//')
+if [ -n "$gate_lines" ] && [ "$gate_lines" = "$ev_lines" ] && [ "$action_lines" = "$ev_lines" ]; then
   ok "evidence: Dependabot metadata is parsed exactly as the merge gate parses it"
-else printf 'gate:\n%s\nevidence:\n%s\n' "$gate_lines" "$ev_lines" >"$t/out"; fail "evidence: metadata parsing drifted from the merge gate"; fi
+else printf 'gate:\n%s\ngate action:\n%s\nevidence:\n%s\n' "$gate_lines" "$action_lines" "$ev_lines" >"$t/out"; fail "evidence: metadata parsing drifted from the merge gate"; fi
 
 reset; actions_fixture
 printf '%s\trefs/tags/v7.0.1\n' 9999999999999999999999999999999999999999 >"$t/tags/actions_checkout"

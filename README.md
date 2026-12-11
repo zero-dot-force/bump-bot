@@ -65,6 +65,34 @@ bump-bot runs its own gate with [`bump-bot.yml`](.github/workflows/bump-bot.yml)
 
 The cooldown counts from when Dependabot opened the PR. Dependabot's own `cooldown` setting delays the PR itself, so a release's total age before it merges is the two added together.
 
+### Run it with an App token
+
+A merge is performed as the identity that turned auto-merge on. With `GITHUB_TOKEN` that's `github-actions[bot]`, and GitHub starts no workflows for its events, so the merge's push to the base branch runs no CI, release or deploy workflow. The `gate-app-token` OpenSpec change records the test that showed this.
+
+To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a GitHub App's key, with that App's token, on a schedule. It takes the target repository as an input, so one workflow can gate many repos, as the reviewer does:
+
+```yaml
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.BUMP_BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUMP_BOT_APP_KEY }}
+          owner: my-org
+          repositories: my-repo
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+      - uses: zero-dot-force/bump-bot/gate@<sha> # <tag>
+        with:
+          repository: my-org/my-repo
+          github-token: ${{ steps.app.outputs.token }}
+          gate-login: ${{ steps.app.outputs.app-slug }}[bot]
+          reviewer: my-reviewer[bot]
+          breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}
+```
+
+It takes the workflow's inputs (`cooldowns`, `breaker`, `merge-method`, `dependency-review`) plus `gate-login`, the token's login. The gate only turns off auto-merge that this login turned on. Dependency review uses the dependency graph's compare API, so it works on any repo the token can read. Run only one gate per repo. The breaker is read where the gate runs, so set `BUMP_BOT_BREAKER` on the org or on the gating repo.
+
 ### The circuit breaker
 
 The breaker is an Actions variable, `BUMP_BOT_BREAKER`, set on the org or the repo. Unset or `off`, merges go ahead. Anything else (the responder sets it to the incident's URL) stops them everywhere the variable reaches, and the next gate run turns off any auto-merge it had turned on.
@@ -136,8 +164,9 @@ Tools are pinned in `mise.toml`.
 
 ```bash
 actionlint
-shellcheck scripts/*.sh review/scripts/*.sh .eval/run.sh .eval/lib/*.sh .eval/fixtures/*/setup.sh
+shellcheck scripts/*.sh review/scripts/*.sh gate/scripts/*.sh .eval/run.sh .eval/lib/*.sh .eval/fixtures/*/setup.sh
 scripts/test-merge-gate.sh
+scripts/test-gate.sh
 scripts/test-review.sh
 ```
 
