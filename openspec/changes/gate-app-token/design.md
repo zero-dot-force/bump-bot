@@ -15,7 +15,7 @@ The uf-bump-bot App's installation has `contents: write` and `pull_requests: wri
 
 ### Non-Goals
 - Merge queues. `GITHUB_TOKEN` can't enqueue at all; an App can. Merge queues are out of scope until an adopter needs them.
-- Changing what the gate checks.
+- Changing what the gate checks, apart from one declared diff: the dependency review's severity floor rises from the incumbent's effective default — high and critical only — to every severity (see Decisions).
 
 ## Verification (done 2026-12-11)
 
@@ -76,9 +76,9 @@ The gate notices the merge on its next run and calls `workflow_dispatch` on the 
 
 - **Probe before building.** The fix is a sizeable refactor, resting on behaviour the docs don't state. The probe confirmed it.
 - **A.** It is the only option that keeps the key in one environment and needs nothing from the target repo's workflows.
-- **The compare API replaces `dependency-review-action`.** Use `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`, failing on any added dependency with a vulnerability. The action can't review another repository, and the API is what it calls.
+- **The compare API replaces `dependency-review-action`, and the severity threshold rises with it — declared.** The incumbent's effective configuration: `actions/dependency-review-action` v5.0.1 (pinned at bbc44d14a204704ccc493733616cd1e93a0321ec) run with only `base-ref`, `head-ref` and `comment-summary-in-pr` set — no `fail-on-severity` input, so its documented default failed the high and critical only. The replacement uses `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`, failing on any added dependency with a vulnerability of any severity. The action can't review another repository, and the API is what it calls. The stricter floor is deliberate: it matches the README's existing "no known vulnerabilities" claim, and the Non-Goal scopes it as this declared diff. Consequence: a Dependabot bump carrying only a moderate advisory now stays off auto-merge where the incumbent's default let it through; a person can still merge it by hand.
 - **The disable path keys on the acting identity.** The gate resolves the token's authenticated login at run time, and that identity owns every claim the gate makes on a merge: turning auto-merge off, the breaker, the cooldown re-checks. One predicate serves the `GITHUB_TOKEN` wrapper, the App central gate and an adopter's own App; a literal `github-actions[bot]` match silently stops applying once the App does the enabling. After enabling, the gate reads auto-merge back and asserts the enabler is the acting identity; a mismatch logs loudly and disables, so the breaker cannot fail open.
-- **One gate per repo.** When dependency-ops gates a repo, that repo's in-repo caller is removed. A second gate would see auto-merge "on by someone else" and leave it alone, so it does no harm, but it adds noise.
+- **One gate per repo — the in-repo caller goes first.** When dependency-ops adopts a repo, that repo's in-repo caller is removed *before* the repo joins the central matrix. A second gate is not harmless: in any window where both run, the event-driven in-repo `GITHUB_TOKEN` gate (`bump-bot.yml`'s pull_request_review, synchronize/reopened and hourly cron) reaches the enable first, the central gate then leaves that enablement alone under the leave-alone rule, and every gated merge in the window performs as `github-actions[bot]` — starting no push workflows, the gap this change exists to close — while the logs read as designed behaviour. Removing the caller first fails closed: the repo is briefly ungated, and a merge waits at most one hourly cycle. Task 3.1's README warns that running both paths silently negates the App path.
 
 ## Risks / Trade-offs
 

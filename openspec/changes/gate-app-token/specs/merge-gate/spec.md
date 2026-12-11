@@ -10,9 +10,14 @@ The gate MUST take the target repository and the token from its inputs, and MUST
 - **THEN** auto-merge is on for the PR, enabled by the token's identity
 
 #### Scenario: Dependency review of another repository
-- **GIVEN** a Dependabot PR in repository R that adds a dependency with a known vulnerability
+- **GIVEN** a Dependabot PR in repository R that adds a dependency with a known vulnerability of any severity — low, moderate, high or critical
 - **WHEN** the gate runs from another repository
 - **THEN** auto-merge stays off, and the log names the vulnerable dependency
+
+#### Scenario: A dependency review that cannot complete
+- **GIVEN** a Dependabot PR in repository R that meets every other condition, and a dependency review that cannot complete — the graph is disabled, the compare call fails (rate limit, 5xx, 403), or the response is malformed
+- **WHEN** the gate runs from another repository
+- **THEN** auto-merge stays off, and the log names the error
 
 #### Scenario: Turning off auto-merge the gate enabled
 

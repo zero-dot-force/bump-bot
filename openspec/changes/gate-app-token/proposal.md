@@ -28,7 +28,7 @@ The first gated merge would have been zero-dot-force/bump-bot#23, around 2026-12
      - `dependency-review`
    - It swaps `actions/dependency-review-action`, which reviews only the repo it runs in, for the dependency graph's compare API. That API returns the same vulnerability data for any repo the token can read.
 3. **`merge-gate.yml` stays as a thin reusable workflow** that runs `gate/` with `GITHUB_TOKEN`, for adopters without a merge App. It keeps its event triggers. The README states the push-workflow gap for that path.
-4. **unbound-force/dependency-ops runs `gate/` with the uf-bump-bot App's token**, hourly, for each repo in its matrix. Auto-merge is then enabled by the App, and the merge's push starts workflows. bump-bot's own `bump-bot.yml` caller is removed, so only one gate acts on a PR.
+4. **unbound-force/dependency-ops runs `gate/` with the uf-bump-bot App's token**, hourly, for each repo in its matrix. Auto-merge is then enabled by the App, and the merge's push starts workflows. A repo's in-repo caller is removed *before* the repo joins the matrix — the event-driven `GITHUB_TOKEN` gate would otherwise reach each enable first as `github-actions[bot]`, and its merges start no push workflows. bump-bot's own `bump-bot.yml` caller goes the same way, so only one gate acts on a PR.
 
 ## Capabilities
 
@@ -45,8 +45,9 @@ The first gated merge would have been zero-dot-force/bump-bot#23, around 2026-12
   - `merge-gate.yml` reduced to a wrapper;
   - `scripts/test-merge-gate.sh` moved to the scripts;
   - README;
-  - `bump-bot.yml` removed once dependency-ops gates bump-bot.
-- **dependency-ops:** a gate job in its own workflow. It uses the App with `contents: write` and `pull_requests: write`, which the installation already has since `reviewer-approval-counts`. It doesn't use the reviewer's downscoped token.
+  - `bump-bot.yml` removed *before* dependency-ops starts gating bump-bot — one gate per repo, and the in-repo caller goes first.
+- **dependency-ops:** a gate job in its own workflow. It uses the App with `contents: write` and `pull_requests: write`, which the installation already has since `reviewer-approval-counts`. It doesn't use the reviewer's downscoped token. It references `gate/` by its full 40-character commit SHA, so no merge to bump-bot's main can redirect the privileged job's code.
+- **The dependency review's severity floor:** the incumbent failed only the high and critical (`dependency-review-action` v5.0.1, no `fail-on-severity` input); the compare API fails every severity — a declared diff (design, Decisions), not a silent one. Dependabot bumps carrying only a moderate advisory stay off auto-merge; a person can still merge them by hand.
 - **Latency:** the gate reacts within an hour instead of within a minute of an approval or push. Cooldowns are days, so the extra hour only matters when turning auto-merge off. `--match-head-commit` and stale-review dismissal already stop an old approval merging a new head.
 - **The breaker:**
   - It is still `BUMP_BOT_BREAKER`, read by the gate job in dependency-ops.
@@ -54,6 +55,8 @@ The first gated merge would have been zero-dot-force/bump-bot#23, around 2026-12
 - **unbound-force/website:** the docs this change owes — the two ways to run the gate, the push-workflow gap with `GITHUB_TOKEN`, and where the breaker variable must be set — live there under a per-change tracker opened before the implementing PR merges (task 3.2).
 
 ## Constitution Alignment
+
+Assessed against the Unbound Force org constitution (v1.3.1): principles I–V, and the Development Workflow chapter's cross-repo documentation and gatekeeping integrity rules.
 
 ### I. Autonomous Collaboration
 
@@ -79,8 +82,20 @@ The gate keeps logging each condition per PR. Auto-merge shows the App as the ac
 
 The gate's logic moves into scripts that `scripts/test-merge-gate.sh` runs against recorded API responses, as `test-review.sh` does for the reviewer. The probe repo verifies the GitHub behaviour this rests on.
 
+### V. Security by Default
+
+**Assessment**: PASS
+
+The merge-capable key lives only in dependency-ops' `bump-bot` environment, restricted to its main (design, Option A; Option B rejected because any workflow in a target repo could read a repo secret, and a collaborator with write access could exfiltrate a key that writes contents across every installed repo). The token exists for the gate job's duration; the gate job runs no model and checks out no PR code. dependency-ops references `gate/` by its full 40-character commit SHA, so no merge to bump-bot's main can redirect the privileged job's code.
+
 ### Development Workflow: Cross-Repo Documentation
 
 **Assessment**: PASS
 
 The change is user-facing — a second, central way to run the gate, the documented push-workflow gap on the `GITHUB_TOKEN` path, and the breaker's relocation out of target repos — so task 3.2 opens the per-change tracker in `unbound-force/website` before the implementing PR merges.
+
+### Development Workflow: Gatekeeping Integrity
+
+**Assessment**: PASS
+
+What the gate checks is unchanged apart from one declared diff: the dependency review's severity floor rises from the incumbent's effective default (high and critical) to every severity — stated in the design's Decisions and the Impact above, not made in passing. The breaker moves out of target repos into dependency-ops' custody; it is the same `BUMP_BOT_BREAKER` variable, and the README documents where it must be set.
