@@ -77,6 +77,7 @@ The gate notices the merge on its next run and calls `workflow_dispatch` on the 
 - **Probe before building.** The fix is a sizeable refactor, resting on behaviour the docs don't state. The probe confirmed it.
 - **A.** It is the only option that keeps the key in one environment and needs nothing from the target repo's workflows.
 - **The compare API replaces `dependency-review-action`.** Use `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`, failing on any added dependency with a vulnerability. The action can't review another repository, and the API is what it calls.
+- **The disable path keys on the acting identity.** The gate resolves the token's authenticated login at run time, and that identity owns every claim the gate makes on a merge: turning auto-merge off, the breaker, the cooldown re-checks. One predicate serves the `GITHUB_TOKEN` wrapper, the App central gate and an adopter's own App; a literal `github-actions[bot]` match silently stops applying once the App does the enabling. After enabling, the gate reads auto-merge back and asserts the enabler is the acting identity; a mismatch logs loudly and disables, so the breaker cannot fail open.
 - **One gate per repo.** When dependency-ops gates a repo, that repo's in-repo caller is removed. A second gate would see auto-merge "on by someone else" and leave it alone, so it does no harm, but it adds noise.
 
 ## Risks / Trade-offs
