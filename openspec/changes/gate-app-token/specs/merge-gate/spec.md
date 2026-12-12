@@ -1,5 +1,5 @@
-Requirement numbering: this change allocates MG-FR-001 to MG-FR-006
-for the `merge-gate` capability. MG-FR-007 onward is reserved for
+Requirement numbering: this change allocates MG-FR-001 to MG-FR-007
+for the `merge-gate` capability. MG-FR-008 onward is reserved for
 later merge-gate changes; the next is meant to backfill the gating
 conditions this change leaves unchanged (proposal, Capabilities). The
 `reviewer` capability's requirements
@@ -24,12 +24,11 @@ auto-merge on and off.
 ### Requirement: The gate's claims on auto-merge follow its own login
 
 MG-FR-002. The gate MUST take its token's login as a required input,
-and MUST NOT run when it is empty. Turning auto-merge off — when a
-condition stops holding, including the breaker — MUST apply to
-auto-merge enabled by that login, and MUST NOT apply to auto-merge
-enabled by any login the gate neither is nor adopts (MG-FR-003).
-After enabling auto-merge, the gate MUST read the enabler back; if it
-is not the gate's login or cannot be read, the gate MUST turn
+and MUST NOT run when it is empty. It MUST turn off auto-merge enabled
+by that login when a condition, the breaker included, stops holding,
+and MUST leave alone auto-merge by any login it neither is nor adopts
+(MG-FR-003). After enabling, it MUST read the PR back: a merged PR is
+success; on an open one, another enabler or no answer MUST turn
 auto-merge off and fail the run.
 
 #### Scenario: Turning off auto-merge the gate enabled
@@ -50,6 +49,13 @@ auto-merge off and fail the run.
 - **WHEN** the gate enables auto-merge and reads the enabler back
 - **THEN** auto-merge is off, the run fails, and the log names both
   logins
+
+#### Scenario: The PR merged before the read-back
+- **GIVEN** a PR that meets every condition and has nothing left to
+  wait for, so GitHub merges it at once instead of enabling
+- **WHEN** the gate enables auto-merge and the read-back finds the PR
+  merged, with no auto-merge left on it
+- **THEN** the run succeeds, and the gate turns nothing off
 
 #### Scenario: No login given
 - **GIVEN** an empty gate login
@@ -79,9 +85,10 @@ off and back on as its own login.
 
 MG-FR-004. Whichever token the gate runs with — `GITHUB_TOKEN` in the
 repository or an App token from another — the gate MUST keep
-auto-merge off for a PR that adds a dependency with a known
+auto-merge off for a PR that adds a runtime dependency with a known
 vulnerability of any severity, and for a PR whose dependency review
-cannot complete.
+cannot complete. A dependency with no scope counts as runtime, and an
+update counts as its new version added.
 
 #### Scenario: A vulnerable added dependency
 - **GIVEN** a Dependabot PR in repository R that adds a dependency
@@ -90,6 +97,20 @@ cannot complete.
 - **WHEN** the gate runs
 - **THEN** auto-merge stays off, and the log names the vulnerable
   dependency
+
+#### Scenario: An update to a version that is still vulnerable
+- **GIVEN** a Dependabot PR that updates a runtime dependency from one
+  vulnerable version to another inside the same advisory's range,
+  which the graph reports as the old version removed and the new one
+  added
+- **WHEN** the gate runs
+- **THEN** auto-merge stays off, and the log names the new version
+
+#### Scenario: A vulnerability only in a development dependency
+- **GIVEN** a Dependabot PR that meets every condition and adds a
+  development-scope dependency with a known vulnerability
+- **WHEN** the gate runs
+- **THEN** the dependency review passes
 
 #### Scenario: A vulnerability only in a removed dependency
 - **GIVEN** a Dependabot PR that meets every condition and removes a
@@ -127,6 +148,24 @@ line, a log line or a URL.
 - **GIVEN** a gate run with any token
 - **WHEN** it gates a PR
 - **THEN** the token appears in no command's arguments and no log line
+
+### Requirement: What the gate reads is data, never code
+
+MG-FR-007. Every value the gate reads from GitHub — PR fields, commit
+messages, logins, dependency names, advisory text, API error text —
+MUST reach a command only as a quoted argument or an environment
+value, never through `eval` or into a command string. The gate MUST
+strip line breaks and other control characters from such a value
+before it logs it or records it as a fact, so no value can start a
+workflow command or override another fact.
+
+#### Scenario: A dependency name built to inject
+- **GIVEN** a PR whose dependency name carries `$(...)`, backticks,
+  quotes, glob characters and a line break followed by `::error::`
+- **WHEN** the gate runs
+- **THEN** nothing in the name runs, the name appears in the log on
+  one line with its line break removed, and no log line starts with
+  `::` from the name
 
 ## MODIFIED Requirements
 

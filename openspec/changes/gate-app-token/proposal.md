@@ -46,8 +46,8 @@ exposed, and for UF that is most repos.
    - It swaps `actions/dependency-review-action`, which reviews only
      the repo it runs in, for the dependency graph's compare API. That
      API returns the same vulnerability data for any repo the token
-     can read. What blocks a PR is unchanged: any added dependency with
-     a known vulnerability, of any severity.
+     can read. What blocks a PR is unchanged: any added runtime
+     dependency with a known vulnerability, of any severity.
 3. **`merge-gate.yml` stays as a thin reusable workflow** that runs
    `gate/` with `GITHUB_TOKEN`, for adopters without a merge App. Its
    inputs keep their snake_case names (`merge_method`,
@@ -72,7 +72,9 @@ exposed, and for UF that is most repos.
   themselves (Dependabot-only selection, cooldowns, the reviewer's
   approval, the breaker, repo settings) predate any spec and are
   unchanged here; a follow-up merge-gate change writes them down as
-  MG-FR-007 onward.
+  MG-FR-008 onward. MG-FR-007 makes everything the gate reads from
+  GitHub data, never code, since the gate now runs with the App's
+  authority.
 
 ### Modified Capabilities
 - None.
@@ -97,11 +99,12 @@ exposed, and for UF that is most repos.
   doesn't use the reviewer's downscoped token. It references `gate/`
   by its full 40-character commit SHA, so no merge to bump-bot's main
   can redirect the privileged job's code.
-- **The dependency review's severity floor is unchanged.** The
-  incumbent (`dependency-review-action`, pinned at bbc44d1, no
-  `fail-on-severity` input) defaults to `low`, so it already blocked
-  every severity; the compare API path blocks every severity too
-  (design, D3).
+- **The dependency review's policy is unchanged.** The incumbent
+  (`dependency-review-action`, pinned at bbc44d1) sets no policy
+  input, so each takes its default: `fail-on-severity` is `low`, so it
+  already blocked every severity, and `fail-on-scopes` is `runtime`;
+  the other inputs are inert. The compare API path blocks every
+  severity in runtime scope too (design, D3).
 - **Latency:** the gate reacts within an hour instead of within a
   minute of an approval or push. Cooldowns are days, so the extra hour
   only matters when turning auto-merge off. `--match-head-commit` and
@@ -170,7 +173,9 @@ environment, restricted to its main (design, Option B rejected). The
 token exists for the gate job's duration, reaches `gh` only through
 the `GH_TOKEN` environment variable, and never appears in a command
 line, log line or URL. The gate job runs no model and checks out no
-PR code. dependency-ops references `gate/` by its full commit SHA.
+PR code. What it reads from GitHub is data: quoted, never evaluated,
+and stripped of control characters before it is logged (MG-FR-007).
+dependency-ops references `gate/` by its full commit SHA.
 
 ### Development Workflow: Cross-Repo Documentation
 
@@ -186,7 +191,8 @@ unbound-force/website#660, opened before the implementing PR merges.
 **Assessment**: PASS
 
 What the gate checks is unchanged. The dependency review keeps the
-incumbent's every-severity floor through a different API, and a
+incumbent's policy (every severity, runtime scope) through a
+different API, and a
 review that cannot complete keeps auto-merge off. The breaker moves
 out of target repos into dependency-ops' custody; it is the same
 `BUMP_BOT_BREAKER` variable, and the README documents where it must

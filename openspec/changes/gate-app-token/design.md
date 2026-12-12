@@ -29,7 +29,8 @@ require a token".
 - Merge queues. `GITHUB_TOKEN` can't enqueue at all; an App can.
   Merge queues are out of scope until an adopter needs them.
 - Changing what the gate checks. The dependency review moves to
-  another API with the same every-severity floor (D3).
+  another API with the same policy: every severity, runtime scope
+  (D3).
 - Reading a target repo's own `BUMP_BOT_BREAKER`. It would need the
   App to hold `actions_variables: read`, a new permission (Risks).
 
@@ -119,7 +120,7 @@ The gate notices the merge on its next run and calls
   from the target repo's workflows.
 
 - **D3. The compare API replaces `dependency-review-action`; the
-  floor is unchanged.** The incumbent runs
+  policy is unchanged.** The incumbent runs
   `actions/dependency-review-action` v5.0.1 (the tag resolves to
   bbc44d14a204704ccc493733616cd1e93a0321ec) with only `base-ref`,
   `head-ref` and `comment-summary-in-pr` set. Its effective
@@ -132,15 +133,37 @@ The gate notices the merge on its next run and calls
     `z.enum(SEVERITIES).default('low')`;
   - the README's input table gives the default as `low`.
 
-  So the incumbent fails on any vulnerability. Four review-stream
-  learnings recorded it as high and critical only; they are marked
-  superseded by `gatekeeping-20261212T163000-jay-flowers`, which
-  records this derivation. The replacement calls
+  So the incumbent fails on any vulnerability. The incumbent's policy
+  is every input it leaves unset, not only that one. The same SHA
+  declares none of them with an `action.yml` `default:` (the file
+  says so in its header), so each takes its `src/schemas.ts` default
+  and is either carried over or inert:
+  - `fail-on-scopes` defaults to `['runtime']`, and a change with no
+    scope counts as runtime (`src/filter.ts`). Carried over: the
+    replacement blocks only runtime-scope dependencies.
+  - `allow-ghsas`, `deny-packages` and `deny-groups` default to
+    empty lists: inert.
+  - `license-check` defaults to true, but with neither
+    `allow-licenses` nor `deny-licenses` set, `src/licenses.ts` marks
+    nothing forbidden or unresolved, and unlicensed dependencies are
+    only printed: inert.
+  - `vulnerability-check` defaults to true and `warn-only` to false:
+    the check that is carried over.
+  - `show-openssf-scorecard`, `show-patched-versions`,
+    `retry-on-snapshot-warnings` and `comment-summary-in-pr` change
+    output or timing, not the verdict: inert.
+
+  The learnings that recorded the floor as high and critical only are
+  marked superseded by `gatekeeping-20261212T163000-jay-flowers`,
+  which records this derivation and lists them. The replacement calls
   `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`
   — the API the action itself calls, which works for any repository
-  the token can read — and blocks any added dependency with a
-  vulnerability of any severity. A vulnerability only in a removed
-  dependency doesn't block.
+  the token can read — and blocks any added runtime dependency with a
+  vulnerability of any severity. The API, like the action's own
+  printer (`src/main.ts`), knows only `added` and `removed`: an update
+  is the old version removed and the new one added, so a new version
+  still in an advisory's range blocks. A vulnerability only in a
+  removed dependency doesn't block.
 
   The review fails closed. The compare API needs the dependency graph
   on in the target repo; when it is off, or the call fails (rate
@@ -158,12 +181,14 @@ The gate notices the merge on its next run and calls
   takes it as a required input rather than inferring it; an empty
   value stops the run before it touches a PR.
 
-  After enabling, the gate reads the PR's
-  `auto_merge.enabled_by.login` back. If it isn't `gate-login`, or
-  can't be read, the gate turns auto-merge off and fails the run,
-  naming both logins. A wrong `gate-login` therefore fails on the
-  first enable instead of leaving the breaker without a way to turn
-  that auto-merge off.
+  After enabling, the gate reads the PR back. If it has merged, that
+  is success: with nothing left to wait for, GitHub merges at once
+  instead of enabling, and an hourly gate often enables on a PR that
+  is already green. On an open PR, if `auto_merge.enabled_by.login`
+  isn't `gate-login`, or the PR can't be read, the gate turns
+  auto-merge off and fails the run, naming both logins. A wrong
+  `gate-login` therefore fails on the first enable instead of leaving
+  the breaker without a way to turn that auto-merge off.
 
 - **D5. The gate takes over its predecessors' auto-merge.** Auto-merge
   is persistent PR state. Removing the in-repo caller doesn't turn off
@@ -205,6 +230,18 @@ The gate notices the merge on its next run and calls
   line or URL, or runs with `set -x`. `scripts/test-gate.sh` checks
   the scripts for all three.
 
+- **D7a. What the gate reads is data.** The gate runs with the App's
+  `contents: write`, and it reads text others control: commit
+  messages, dependency names, advisory summaries, API errors. Every
+  such value reaches a command as a quoted argument or an environment
+  value, never through `eval` or into a command string. Before the
+  gate logs a value or records it as a fact, it strips line breaks
+  and other control characters: a line break could start a workflow
+  command (`::stop-commands::`) in the log, or add a `want=on` line
+  to the facts the gate reads back. `scripts/test-gate.sh` feeds a
+  dependency name and an API error built to inject, and checks that
+  nothing runs and the log keeps them on one line (MG-FR-007).
+
 - **D8. The breaker is read where the gate runs.** dependency-ops
   passes its `BUMP_BOT_BREAKER` (an org-level variable, or its own)
   to the gate. A target repo's own variable isn't read (Non-Goals).
@@ -227,8 +264,14 @@ The gate notices the merge on its next run and calls
   repo. The controls are bump-bot's main-branch protection and
   dependency-ops' full-SHA pin of `gate/`, which a person bumps on
   purpose.
-- **A gate outage stops merges, not reviews.** If dependency-ops' gate
-  job fails, nothing merges until it's fixed. That fails closed.
+- **A gate outage stops new merges, not armed ones.** If
+  dependency-ops' gate job fails, no PR gets auto-merge turned on, so
+  those fail closed. But auto-merge is persistent PR state (D5): PRs
+  the gate already armed still merge when their checks and approvals
+  hold, and with the gate down nothing turns them off — the breaker
+  (D8) is read only by the gate. During an outage, containment is by
+  hand: `gh pr merge --disable-auto` on each armed PR in each gated
+  repo. The README's breaker section says so.
 - **An hour to turn auto-merge off** after a condition stops holding.
   A new head can't merge on an old approval anyway
   (`--match-head-commit`, stale-review dismissal). The breaker takes

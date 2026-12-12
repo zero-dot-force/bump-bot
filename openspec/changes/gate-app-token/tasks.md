@@ -20,26 +20,34 @@
   keys every turn-off on `gate-login` (MG-FR-002), takes over adopted
   logins' auto-merge (MG-FR-003), and reads the enabler back after
   enabling, failing closed (design, D4). The token reaches `gh` only
-  as `GH_TOKEN` (MG-FR-006). `scripts/test-review.sh`'s drift check
+  as `GH_TOKEN` (MG-FR-006), and values read from GitHub are data,
+  stripped of control characters before they are logged or recorded
+  (MG-FR-007). `scripts/test-review.sh`'s drift check
   reads its parse lines from `gate/scripts/facts.sh`.
 - [ ] 2.2 Dependency review through the dependency graph compare API:
-  any added dependency with a known vulnerability blocks; a review
-  that cannot complete fails closed (MG-FR-004).
+  any added runtime dependency with a known vulnerability blocks (no
+  scope counts as runtime); a review that cannot complete fails
+  closed (MG-FR-004).
 - [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with
   `GITHUB_TOKEN`, `gate-login: github-actions[bot]` and no `adopt`,
   mapping its snake_case inputs onto the action's; callers keep their
-  triggers. Retire `scripts/test-merge-gate.sh`.
+  triggers. Retire `scripts/test-merge-gate.sh`, and run
+  `scripts/test-gate.sh` in its place in `ci.yml`.
 - [ ] 2.4 `scripts/test-gate.sh`: cover the scripts against recorded
   API responses — every case `scripts/test-merge-gate.sh` covers for
   the steps that move (selection, facts and cooldowns, the reviewer's
-  approval, repo settings, apply), a vulnerable added dependency at
-  low, moderate and high severity, a vulnerability only in a removed
-  dependency, a review that cannot complete (graph disabled, rate
-  limit, 5xx, 403, malformed response), another repository, the
-  gate's own auto-merge turned off, someone else's left alone, an
-  adopted one taken over and turned off, a read-back mismatch, an
-  empty `gate-login`, and no script echoing the token, passing it as
-  an argument or running with `set -x`.
+  approval, repo settings for each merge method, apply), a vulnerable
+  added dependency at low, moderate and high severity, an update to a
+  version that is still vulnerable, a vulnerability only in a removed
+  dependency or a development-scope one, a review that cannot
+  complete (graph disabled, rate limit, 5xx, 403, malformed
+  response), another repository, the gate's own auto-merge turned
+  off, someone else's left alone, an adopted one taken over and
+  turned off, a read-back mismatch, a PR merged before the read-back,
+  an empty `gate-login`, a dependency name and an API error built to
+  inject (nothing runs; each stays on one log line), and no script
+  echoing the token, passing it as an argument or running with
+  `set -x`.
 
 ## 3. Docs
 
@@ -47,10 +55,14 @@
   and the undeleted head branch with `GITHUB_TOKEN`; why an App key
   doesn't belong in a target repo's secrets (design, option B); the
   App permissions for the central gate; `gate-login` and `adopt`; the
-  dependency graph as a prerequisite and the severities it blocks
-  (every one); where the breaker variable must be set; and a warning
-  that running both gates on one repo lets the in-repo gate merge as
-  `github-actions[bot]` first.
+  dependency graph as a prerequisite and what it blocks (every
+  severity, runtime scope); where the breaker variable must be set,
+  in the circuit breaker section too, and that during a gate outage
+  armed PRs need auto-merge turned off by hand; a warning that
+  running both gates on one repo lets the in-repo gate merge as
+  `github-actions[bot]` first; and the Development block's test
+  command and test description, once `scripts/test-gate.sh` replaces
+  `scripts/test-merge-gate.sh`.
 - [ ] 3.2 Keep unbound-force/website#660 (docs), #661 (blog) and #662
   (tutorial) current with what this change ships, and link the
   implementing PRs from #660 before they merge.
