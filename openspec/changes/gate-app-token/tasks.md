@@ -72,9 +72,10 @@
   the in-repo gate merge as `github-actions[bot]` first; and the
   Development block's test command and test description, once
   `scripts/test-gate.sh` replaces `scripts/test-merge-gate.sh`.
-- [ ] 3.2 Keep unbound-force/website#660 (docs), #661 (blog) and #662
+- [x] 3.2 Keep unbound-force/website#660 (docs), #661 (blog) and #662
   (tutorial) current with what this change ships, and link the
-  implementing PRs from #660 before they merge.
+  implementing PRs from #660 before they merge. (#66 and #67 were
+  linked only after they merged.)
 
 ## 4. Rollout
 
@@ -96,6 +97,7 @@
   `ci.yml` on main. If it doesn't, iterate in the probe repo with an
   App token; if the App path can't work, restore the in-repo caller
   and fall back to design option D.
-- [ ] 4.4 After 4.3 passes, delete jflowers/automerge-probe (the
-  user's call: it is a permanent deletion). No token was minted for
-  the probe, so there is nothing to revoke.
+- [x] 4.4 Archive jflowers/automerge-probe rather than delete it, so
+  the evidence this change cites stays readable. Archived 2026-12-12
+  at the user's request; unarchive it if 4.3 needs the probe again.
+  No token was minted for the probe, so there is nothing to revoke.

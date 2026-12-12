@@ -56,8 +56,8 @@ GitHub performs an auto-merge as the identity that enabled it.
 **Unverified:** the control used a user token, not an App installation
 token. App installation tokens are what GitHub's docs recommend for
 starting workflows, but no run here has shown it. Task 4.3 confirms it
-on bump-bot's first merge the App enabled, and the probe repo stays
-until then (task 4.4), so a failure can be iterated on cheaply.
+on bump-bot's first merge the App enabled. The probe repo is archived,
+not deleted (task 4.4): unarchive it if a failure needs iterating on.
 
 ## Options
 
