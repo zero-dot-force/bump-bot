@@ -20,8 +20,20 @@ inputs:
   gate-login:
     description: >-
       The token's login, e.g. my-app[bot], or github-actions[bot] for
-      GITHUB_TOKEN. The gate only turns off auto-merge this login turned on.
+      GITHUB_TOKEN. The gate only turns off auto-merge this login (or an
+      adopted one) turned on, and after enabling checks GitHub recorded
+      this login as the enabler, failing the run if not.
     required: true
+  adopt:
+    description: >-
+      Logins whose auto-merge the gate treats as its own, space-separated,
+      e.g. github-actions[bot] when this gate replaces an in-repo
+      GITHUB_TOKEN gate. The gate turns their auto-merge off when a
+      condition stops holding, and while every condition holds turns it
+      off and back on as gate-login, so the merge is performed as this
+      token's identity. Empty adopts nobody.
+    required: false
+    default: ""
   reviewer:
     description: "The login whose approval counts: your reviewer App's bot login, e.g. my-app[bot]."
     required: true
@@ -86,6 +98,7 @@ runs:
         REPO: ${{ inputs.repository }}
         GH_TOKEN: ${{ inputs.github-token }}
         SELF: ${{ inputs.gate-login }}
+        ADOPT: ${{ inputs.adopt }}
         REVIEWER: ${{ inputs.reviewer }}
         COOLDOWNS: ${{ inputs.cooldowns }}
         BREAKER: ${{ inputs.breaker }}

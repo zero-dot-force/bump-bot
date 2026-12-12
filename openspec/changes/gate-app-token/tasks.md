@@ -14,7 +14,7 @@
 
 ## 2. Gate action
 
-- [ ] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection,
+- [x] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection,
   facts, repo checks and apply steps, with `repository`,
   `github-token`, `gate-login` (required) and `adopt` inputs. Apply
   keys every turn-off on `gate-login` (MG-FR-002), takes over adopted
@@ -24,16 +24,18 @@
   stripped of control characters before they are logged or recorded
   (MG-FR-007). `scripts/test-review.sh`'s drift check
   reads its parse lines from `gate/scripts/facts.sh`.
-- [ ] 2.2 Dependency review through the dependency graph compare API:
+- [x] 2.2 Dependency review through the dependency graph compare API:
   any added runtime dependency with a known vulnerability blocks (no
   scope counts as runtime); a review that cannot complete fails
   closed (MG-FR-004).
 - [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with
   `GITHUB_TOKEN`, `gate-login: github-actions[bot]` and no `adopt`,
   mapping its snake_case inputs onto the action's; callers keep their
-  triggers. Retire `scripts/test-merge-gate.sh`, and run
+  triggers. Retire `scripts/test-merge-gate.sh`, keeping its two
+  event-selection cases (a review on Dependabot's PR; a person's PR
+  never touched), which test the wrapper, not `gate/`, and run
   `scripts/test-gate.sh` in its place in `ci.yml`.
-- [ ] 2.4 `scripts/test-gate.sh`: cover the scripts against recorded
+- [x] 2.4 `scripts/test-gate.sh`: cover the scripts against recorded
   API responses — every case `scripts/test-merge-gate.sh` covers for
   the steps that move (selection, facts and cooldowns, the reviewer's
   approval, repo settings for each merge method, apply), a vulnerable

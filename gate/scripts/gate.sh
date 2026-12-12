@@ -4,7 +4,7 @@
 # and turns auto-merge on or off. A PR that fails doesn't stop the others;
 # the run fails at the end if any did.
 # Env: REPO, PR, REVIEWER, COOLDOWNS, BREAKER, METHOD, DEPENDENCY_REVIEW,
-# SELF, GH_TOKEN.
+# SELF, ADOPT, GH_TOKEN.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 for v in REPO REVIEWER SELF METHOD; do
@@ -36,7 +36,7 @@ gate_one() { # <pr>; non-zero if the PR's gate failed
       if BASE_SHA=$(get base_sha) HEAD_SHA=$(get head_sha) bash "$here/depreview.sh"; then :; else review_ok=failure status=1; fi
     fi
   fi
-  URL=$(get url) HEAD_SHA=$(get head_sha) AUTO_BY=$(get auto_by) WANT=$(get want) WHY=$(get why) \
+  PR=$1 URL=$(get url) HEAD_SHA=$(get head_sha) AUTO_BY=$(get auto_by) WANT=$(get want) WHY=$(get why) \
     REPO_OK=$repo_ok REVIEW_OK=$review_ok bash "$here/apply.sh" || return 1
   return "$status"
 }

@@ -67,7 +67,7 @@ The cooldown counts from when Dependabot opened the PR. Dependabot's own `cooldo
 
 ### Run it with an App token
 
-A merge is performed as the identity that turned auto-merge on. With `GITHUB_TOKEN` that's `github-actions[bot]`, and GitHub starts no workflows for its events, so the merge's push to the base branch runs no CI, release or deploy workflow. The `gate-app-token` OpenSpec change records the test that showed this.
+A merge is performed as the identity that turned auto-merge on. With `GITHUB_TOKEN` that's `github-actions[bot]`, and GitHub starts no workflows for its events, so the merge's push to the base branch runs no CI, release or deploy workflow, and the PR's head branch isn't deleted even if the repo is set to delete it. The `gate-app-token` OpenSpec change records the test that showed this.
 
 To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a GitHub App's key, with that App's token, on a schedule. It takes the target repository as an input, so one workflow can gate many repos, as the reviewer does:
 
@@ -91,7 +91,21 @@ To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a
           breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}
 ```
 
-It takes the workflow's inputs (`cooldowns`, `breaker`, `merge-method`, `dependency-review`) plus `gate-login`, the token's login. The gate only turns off auto-merge that this login turned on. Dependency review uses the dependency graph's compare API, so it works on any repo the token can read. Run only one gate per repo. The breaker is read where the gate runs, so set `BUMP_BOT_BREAKER` on the org or on the gating repo.
+It takes the workflow's inputs, kebab-cased (`cooldowns`, `breaker`, `merge-method`, `dependency-review`), plus:
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `gate-login` | required | The token's login. The gate only turns off auto-merge this login turned on. After turning auto-merge on it reads the enabler back, and if GitHub recorded anyone else it turns auto-merge off and fails the run, so a wrong value can't leave the breaker unable to reach a PR. |
+| `adopt` | empty | Logins whose auto-merge the gate takes over as its own, e.g. `github-actions[bot]` when this gate replaces a repo's in-repo gate. It turns their auto-merge off when a condition stops holding (the breaker too), and while every condition holds turns it off and back on as `gate-login`, so the merge starts push workflows. |
+| `pr` | empty | Gate only this PR number. |
+
+Dependency review uses the dependency graph's compare API, so it works on any repo the token can read, and the dependency graph must be on there. Like the workflow, it blocks any added dependency with a known vulnerability of any severity, and blocks the PR if the graph doesn't answer.
+
+Run only one gate per repo. Remove a repo's in-repo caller before the central gate starts gating it: while both run, the in-repo gate turns auto-merge on first and the PR merges as `github-actions[bot]`. Set `adopt: github-actions[bot]` so the central gate takes over whatever the old one left on.
+
+The breaker is read where the gate runs, so set `BUMP_BOT_BREAKER` on the org or on the gating repo; a repo-level variable in the target repo no longer stops it.
+
+Keep the App's key in the gating repo only. Don't store it, or a token minted from it, as a secret in the repos being gated: any workflow there can read it, and a collaborator with write access could take a key that writes contents to every repo the App is installed on.
 
 ### The circuit breaker
 

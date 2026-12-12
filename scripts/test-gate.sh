@@ -17,7 +17,25 @@ fail() { echo "FAIL $1"; sed 's/^/     /' "$t/out"; fails=$((fails + 1)); }
 cat >"$t/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 # gh api <path> [--paginate] [--jq expr] | gh pr <anything> (logged)
-if [ "$1" = pr ]; then echo "gh $*" >>"$FAKE_API/calls"; exit 0; fi
+# `gh pr merge` updates PR 7's fixture: --disable-auto clears auto-merge,
+# --auto records FAKE_ENABLER as the enabler ("merged" marks it merged
+# instead, "gone" deletes the fixture so the read-back fails).
+if [ "$1" = pr ]; then
+  echo "gh $*" >>"$FAKE_API/calls"
+  f=$FAKE_API/repos_o_r_pulls_7.json
+  if [ -f "$f" ]; then
+    case " $* " in
+      *" --disable-auto "*) jq '.auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f" ;;
+      *" --auto "*)
+        case ${FAKE_ENABLER:-} in
+          gone) rm -f "$f" ;;
+          merged) jq '.merged = true | .auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f" ;;
+          *) jq --arg l "${FAKE_ENABLER:-}" '.auto_merge = {enabled_by: {login: $l}}' "$f" >"$f.new" && mv "$f.new" "$f" ;;
+        esac ;;
+    esac
+  fi
+  exit 0
+fi
 [ "$1" = api ] || { echo "fake gh: $*" >&2; exit 1; }
 shift
 path="" jq_expr="."
@@ -31,6 +49,8 @@ while (($#)); do
 done
 f=$FAKE_API/$(echo "$path" | tr '/?&=' '____').json
 [ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
+# A fixture whose first line is "#FAIL <message>" is an API error.
+if head -n1 "$f" | grep -q '^#FAIL '; then sed -n '1s/^#FAIL //p' "$f" >&2; exit 1; fi
 jq -r "$jq_expr" "$f"
 EOF
 chmod +x "$t/bin/gh"
@@ -194,27 +214,48 @@ if repo squash; then ok "repo: squash allowed when rebase is off"; else fail "re
 if ! repo fastforward && grep -q "merge_method must be" "$t/out"; then ok "repo: a bad method fails"; else fail "repo: a bad method fails"; fi
 
 # --- dependency review --------------------------------------------------------
-# changes <change_type:name:vulnerable(0/1)>...
+# changes <change_type:name:severity>... (severity 0 = none, 1 = high)
 changes() {
   jq -n '[$ARGS.positional[] | split(":") | {change_type: .[0], name: .[1], version: "1.0.0", ecosystem: "gomod",
-    vulnerabilities: (if .[2] == "1" then [{severity: "high", advisory_ghsa_id: "GHSA-xxxx", advisory_summary: "bad"}] else [] end)}]' \
+    vulnerabilities: (if .[2] == "0" then [] else
+      [{severity: (if .[2] == "1" then "high" else .[2] end), advisory_ghsa_id: "GHSA-xxxx", advisory_summary: "bad"}] end)}]' \
     --args "$@" | api "repos/o/r/dependency-graph/compare/cccc...$HEAD"
 }
 dr() { REPO=o/r BASE_SHA=cccc HEAD_SHA=$HEAD bash "$scripts/depreview.sh" >"$t/out" 2>&1; }
 changes added:x/net:0 removed:x/old:0
 if dr && grep -q "1 added, no known" "$t/out"; then ok "depreview: a clean update passes"; else fail "depreview: a clean update passes"; fi
-changes added:x/net:1
+happy; changes added:x/net:1
 if ! dr && grep -q "x/net@1.0.0 (gomod): high GHSA-xxxx" "$t/out"; then ok "depreview: a vulnerable added dependency fails, named"; else fail "depreview: a vulnerable added dependency fails, named"; fi
 changes removed:x/old:1 added:x/new:0
 if dr; then ok "depreview: removing a vulnerable dependency passes"; else fail "depreview: removing a vulnerable dependency passes"; fi
-rm -f "$t/api/repos_o_r_dependency-graph_compare_cccc...$HEAD.json"
-if ! dr && grep -q "didn't answer" "$t/out"; then ok "depreview: no dependency graph fails closed"; else fail "depreview: no dependency graph fails closed"; fi
+for sev in low moderate critical; do
+  changes added:x/net:$sev
+  if ! dr && grep -q "x/net@1.0.0 (gomod): $sev GHSA-xxxx" "$t/out"; then ok "depreview: a $sev advisory blocks"; else fail "depreview: a $sev advisory blocks"; fi
+done
+cmp=$t/api/repos_o_r_dependency-graph_compare_cccc...$HEAD.json
+rm -f "$cmp"
+if ! dr && grep -q "didn't answer.*HTTP 404" "$t/out"; then ok "depreview: no dependency graph fails closed, error named"; else fail "depreview: no dependency graph fails closed, error named"; fi
+for err in "HTTP 403: Resource not accessible by integration" "HTTP 429: API rate limit exceeded" "HTTP 503: Service Unavailable"; do
+  echo "#FAIL $err" >"$cmp"
+  if ! dr && grep -qF "$err" "$t/out"; then ok "depreview: '${err%%:*}' fails closed, error named"; else fail "depreview: '${err%%:*}' fails closed, error named"; fi
+done
+for body in '{"message": "Not Found"}' '["x", "y"]'; do
+  echo "$body" >"$cmp"
+  if ! dr && grep -q "didn't parse" "$t/out"; then ok "depreview: malformed answer $body fails closed"; else fail "depreview: malformed answer $body fails closed"; fi
+done
 
 # --- apply ------------------------------------------------------------------
-apply() { # <want> <auto_by> [repo outcome] [review outcome] [self] -> gh pr calls
+# apply <want> <auto_by> [repo outcome] [review outcome] [self] -> gh pr calls;
+# ADOPT and FAKE_ENABLER (default: self) come from the environment, and the
+# exit status lands in $t/status.
+apply() {
   rm -f "$t/api/calls"
-  URL=https://github.com/o/r/pull/7 HEAD_SHA=$HEAD AUTO_BY=$2 WANT=$1 WHY="a reason" \
-    REPO_OK=${3:-success} REVIEW_OK=${4:-success} METHOD=rebase SELF=${5:-github-actions[bot]} bash "$scripts/apply.sh" >"$t/out" 2>&1
+  pr 30 "" "" "" "$2"
+  local self=${5:-github-actions[bot]} status=0
+  REPO=o/r PR=7 URL=https://github.com/o/r/pull/7 HEAD_SHA=$HEAD AUTO_BY=$2 WANT=$1 WHY="a reason" \
+    REPO_OK=${3:-success} REVIEW_OK=${4:-success} METHOD=rebase SELF=$self ADOPT=${ADOPT:-} \
+    FAKE_ENABLER=${FAKE_ENABLER:-$self} bash "$scripts/apply.sh" >"$t/out" 2>&1 || status=$?
+  echo "$status" >"$t/status"
   calls
 }
 check_apply() { if [ "$1" = "$2" ]; then ok "apply: $3"; else fail "apply: $3 (got '$1')"; fi; }
@@ -229,16 +270,44 @@ check_apply "$(apply on "github-actions[bot]" failure)" "gh pr merge --disable-a
 check_apply "$(apply off "app[bot]" success success "app[bot]")" "gh pr merge --disable-auto https://github.com/o/r/pull/7" "turns off what its own login turned on"
 check_apply "$(apply off "github-actions[bot]" success success "app[bot]")" "" "leaves another gate's auto-merge alone"
 
+on="gh pr merge --auto --rebase --match-head-commit $HEAD https://github.com/o/r/pull/7"
+off="gh pr merge --disable-auto https://github.com/o/r/pull/7"
+export ADOPT="github-actions[bot]"
+check_apply "$(apply on "github-actions[bot]" success success "app[bot]")" "$off"$'\n'"$on" "takes over an adopted login's auto-merge"
+grep -q "taking over auto-merge from github-actions\[bot\]" "$t/out" || fail "apply: names the login it takes over from"
+check_apply "$(apply off "github-actions[bot]" success success "app[bot]")" "$off" "turns an adopted login's auto-merge off"
+check_apply "$(apply off "someone" success success "app[bot]")" "" "adopting one login leaves the others alone"
+check_apply "$(apply on "app[bot]" success success "app[bot]")" "" "leaves its own auto-merge on"
+unset ADOPT
+
+check_apply "$(FAKE_ENABLER="other[bot]" apply on "" success success "app[bot]")" "$on"$'\n'"$off" "a read-back mismatch turns auto-merge off"
+if [ "$(cat "$t/status")" != 0 ] && grep -q "enabled by 'other\[bot\]', not the gate login 'app\[bot\]'" "$t/out"; then
+  ok "apply: a read-back mismatch fails, naming both logins"; else fail "apply: a read-back mismatch fails, naming both logins"; fi
+check_apply "$(FAKE_ENABLER=gone apply on "" success success "app[bot]")" "$on"$'\n'"$off" "an unreadable read-back turns auto-merge off"
+if [ "$(cat "$t/status")" != 0 ] && grep -q "couldn't read" "$t/out"; then
+  ok "apply: an unreadable read-back fails"; else fail "apply: an unreadable read-back fails"; fi
+check_apply "$(FAKE_ENABLER=merged apply on "" success success "app[bot]")" "$on" "an immediate merge isn't a mismatch"
+if [ "$(cat "$t/status")" = 0 ] && grep -q "merged at once" "$t/out"; then
+  ok "apply: an immediate merge succeeds"; else fail "apply: an immediate merge succeeds"; fi
+
+# --- the token stays out of command lines and logs (MG-FR-006) ---------------
+if grep -nE 'GH_TOKEN|set -[a-z]*x|bash -x' "$here"/../gate/scripts/*.sh | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'; then
+  echo "FAIL token: gate scripts touch GH_TOKEN or trace commands"; fails=$((fails + 1))
+else ok "token: no gate script touches GH_TOKEN or traces commands"; fi
+uses=$(grep -c 'inputs.github-token' "$here/../gate/action.yml")
+if [ "$uses" = 1 ] && grep -qE '^[[:space:]]+GH_TOKEN: \$\{\{ inputs.github-token \}\}$' "$here/../gate/action.yml"; then
+  ok "token: action.yml passes it only as GH_TOKEN"; else echo "FAIL token: action.yml uses github-token $uses time(s), not only as GH_TOKEN"; fails=$((fails + 1)); fi
+
 # --- gate.sh, end to end -------------------------------------------------------
 gate() { # [pr] -> gh pr calls
   rm -f "$t/api/calls"
-  REPO=o/r PR=${1:-7} REVIEWER="bump-bot[bot]" COOLDOWNS="patch=3 minor=7" BREAKER=off METHOD=rebase \
-    DEPENDENCY_REVIEW=${DR:-true} SELF="app[bot]" bash "$scripts/gate.sh" >"$t/out" 2>&1
+  REPO=o/r PR=${1:-7} REVIEWER="bump-bot[bot]" COOLDOWNS="patch=3 minor=7" BREAKER=${BREAKER:-off} METHOD=rebase \
+    DEPENDENCY_REVIEW=${DR:-true} SELF="app[bot]" FAKE_ENABLER=${FAKE_ENABLER:-app[bot]} ADOPT=${ADOPT:-} bash "$scripts/gate.sh" >"$t/out" 2>&1
 }
 happy; settings true true; ruleset_checks 1; classic_checks 0; changes added:x/net:0
 if gate && [ "$(calls)" = "gh pr merge --auto --rebase --match-head-commit $HEAD https://github.com/o/r/pull/7" ]; then
   ok "gate: turns auto-merge on when everything holds"; else fail "gate: turns auto-merge on when everything holds"; fi
-changes added:x/net:1
+happy; changes added:x/net:1
 if ! gate && [ -z "$(calls)" ] && grep -q "the gate failed for #7" "$t/out"; then
   ok "gate: a vulnerable dependency keeps it off and fails the run"; else fail "gate: a vulnerable dependency keeps it off and fails the run"; fi
 if DR=false gate && [ -n "$(calls)" ]; then ok "gate: dependency-review false skips the check"; else fail "gate: dependency-review false skips the check"; fi
@@ -247,6 +316,13 @@ if gate && [ -z "$(calls)" ]; then ok "gate: a person's PR is left alone"; else 
 happy; pr 1 "" "" "" "app[bot]"
 if gate && [ "$(calls)" = "gh pr merge --disable-auto https://github.com/o/r/pull/7" ]; then
   ok "gate: turns its own auto-merge off inside the cooldown"; else fail "gate: turns its own auto-merge off inside the cooldown"; fi
+happy; pr 30 "" "" "" "github-actions[bot]"
+if ADOPT="github-actions[bot]" gate && [ "$(calls)" = "$off"$'\n'"$on" ] &&
+  [ "$(jq -r .auto_merge.enabled_by.login "$t/api/repos_o_r_pulls_7.json")" = "app[bot]" ]; then
+  ok "gate: takes over the retired gate's auto-merge"; else fail "gate: takes over the retired gate's auto-merge"; fi
+happy; pr 30 "" "" "" "github-actions[bot]"
+if BREAKER=on ADOPT="github-actions[bot]" gate && [ "$(calls)" = "$off" ]; then
+  ok "gate: the breaker turns an adopted auto-merge off"; else fail "gate: the breaker turns an adopted auto-merge off"; fi
 happy
 if REPO=o/r REVIEWER=x SELF="" METHOD=rebase bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "SELF is empty" "$t/out"; then
   fail "gate: refuses an empty gate login"; else ok "gate: refuses an empty gate login"; fi
