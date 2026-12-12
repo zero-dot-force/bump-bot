@@ -45,7 +45,9 @@
   complete (graph disabled, rate limit, 5xx, 403, malformed
   response), another repository, the gate's own auto-merge turned
   off, someone else's left alone, an adopted one taken over and
-  turned off, a read-back mismatch, a PR merged before the read-back,
+  turned off, a read-back mismatch, a read-back with no answer
+  (turned off blind, the run fails), a PR merged or closed before the
+  read-back, a `pr` naming one PR and one that isn't a number,
   an empty `gate-login`, a dependency name and an API error built to
   inject (nothing runs; each stays on one log line), and no script
   echoing the token, passing it as an argument or running with
@@ -57,10 +59,13 @@
   and the undeleted head branch with `GITHUB_TOKEN`; why an App key
   doesn't belong in a target repo's secrets (design, option B); the
   App permissions for the central gate; `gate-login` and `adopt`; the
-  dependency graph as a prerequisite and what it blocks (every
+  dependency graph and a Linux runner as prerequisites (#92, #99),
+  and what it blocks (every
   severity, runtime scope); where the breaker variable must be set,
   in the circuit breaker section too, and that during a gate outage
-  armed PRs need auto-merge turned off by hand; a warning that
+  armed PRs need auto-merge turned off by hand, and that a PR stays
+  armed for up to an hour after a condition stops holding (#97); a
+  warning that
   running both gates on one repo lets the in-repo gate merge as
   `github-actions[bot]` first; and the Development block's test
   command and test description, once `scripts/test-gate.sh` replaces

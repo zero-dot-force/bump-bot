@@ -12,7 +12,9 @@ and `openspec/specs/reviewer/` once archived).
 
 MG-FR-001. The gate MUST take the target repository and the token from
 its inputs, and MUST use that token for every read and for turning
-auto-merge on and off.
+auto-merge on and off. Given a PR number, it MUST gate only that PR,
+and MUST refuse one that is not a number; given none, it MUST gate
+every open Dependabot PR.
 
 #### Scenario: Gating another repository
 - **GIVEN** a token for repository R, and a Dependabot PR in R that
@@ -21,15 +23,21 @@ auto-merge on and off.
 - **THEN** auto-merge is on for the PR, enabled by the token's
   identity
 
+#### Scenario: Gating one PR
+- **GIVEN** a `pr` input naming one PR, and other open Dependabot PRs
+- **WHEN** the gate runs
+- **THEN** it gates that PR only; a `pr` that is not a number fails
+  the run before any PR is read
+
 ### Requirement: The gate's claims on auto-merge follow its own login
 
 MG-FR-002. The gate MUST take its token's login as a required input,
 and MUST NOT run when it is empty. It MUST turn off auto-merge enabled
 by that login when a condition, the breaker included, stops holding,
 and MUST leave alone auto-merge by any login it neither is nor adopts
-(MG-FR-003). After enabling, it MUST read the PR back: a merged PR is
-success; on an open one, another enabler or no answer MUST turn
-auto-merge off and fail the run.
+(MG-FR-003). After enabling, it MUST read the PR back: a merged or
+closed PR is success; on an open one, another enabler or no answer
+MUST turn auto-merge off and fail the run.
 
 #### Scenario: Turning off auto-merge the gate enabled
 - **GIVEN** a PR in repository R with auto-merge on, enabled by the
@@ -56,6 +64,12 @@ auto-merge off and fail the run.
 - **WHEN** the gate enables auto-merge and the read-back finds the PR
   merged, with no auto-merge left on it
 - **THEN** the run succeeds, and the gate turns nothing off
+
+#### Scenario: The PR cannot be read back
+- **GIVEN** a PR that meets every condition
+- **WHEN** the gate enables auto-merge and the read-back gets no answer
+- **THEN** the gate turns auto-merge off without knowing its state,
+  and the run fails, naming the PR
 
 #### Scenario: No login given
 - **GIVEN** an empty gate login
@@ -156,8 +170,9 @@ messages, logins, dependency names, advisory text, API error text —
 MUST reach a command only as a quoted argument or an environment
 value, never through `eval` or into a command string. The gate MUST
 strip line breaks and other control characters from such a value
-before it logs it or records it as a fact, so no value can start a
-workflow command or override another fact.
+before it logs it or records it as a fact, and MUST start every log
+line with its own text, so no value can start a workflow command or
+override another fact.
 
 #### Scenario: A dependency name built to inject
 - **GIVEN** a PR whose dependency name carries `$(...)`, backticks,
@@ -166,6 +181,13 @@ workflow command or override another fact.
 - **THEN** nothing in the name runs, the name appears in the log on
   one line with its line break removed, and no log line starts with
   `::` from the name
+
+#### Scenario: A value that starts with a workflow command
+- **GIVEN** a PR whose dependency name begins `::stop-commands::`,
+  with no line break anywhere
+- **WHEN** the gate runs
+- **THEN** the name appears in the log after the gate's own text, and
+  no log line starts with it
 
 ## MODIFIED Requirements
 

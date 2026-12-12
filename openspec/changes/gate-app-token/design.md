@@ -184,7 +184,9 @@ The gate notices the merge on its next run and calls
   After enabling, the gate reads the PR back. If it has merged, that
   is success: with nothing left to wait for, GitHub merges at once
   instead of enabling, and an hourly gate often enables on a PR that
-  is already green. On an open PR, if `auto_merge.enabled_by.login`
+  is already green. A PR closed during the run is success too:
+  GitHub disarms auto-merge on close. On an open PR, if
+  `auto_merge.enabled_by.login`
   isn't `gate-login`, or the PR can't be read, the gate turns
   auto-merge off and fails the run, naming both logins. A wrong
   `gate-login` therefore fails on the first enable instead of leaving
@@ -235,12 +237,15 @@ The gate notices the merge on its next run and calls
   messages, dependency names, advisory summaries, API errors. Every
   such value reaches a command as a quoted argument or an environment
   value, never through `eval` or into a command string. Before the
-  gate logs a value or records it as a fact, it strips line breaks
-  and other control characters: a line break could start a workflow
-  command (`::stop-commands::`) in the log, or add a `want=on` line
-  to the facts the gate reads back. `scripts/test-gate.sh` feeds a
-  dependency name and an API error built to inject, and checks that
-  nothing runs and the log keeps them on one line (MG-FR-007).
+  gate logs a value or records it as a fact, it strips line breaks and
+  other control characters, and every log line starts with the gate's
+  own text: the runner reads `::command::` at the start of a line, so
+  a value that began a line, or carried a line break, could start a
+  workflow command (`::stop-commands::`), and a line break could add a
+  `want=on` line to the facts the gate reads back.
+  `scripts/test-gate.sh` feeds a dependency name and an API error
+  built to inject, and checks that nothing runs and the log keeps them
+  on one line (MG-FR-007).
 
 - **D8. The breaker is read where the gate runs.** dependency-ops
   passes its `BUMP_BOT_BREAKER` (an org-level variable, or its own)
@@ -252,7 +257,9 @@ The gate notices the merge on its next run and calls
   convention for actions (`review/` does too). The reusable wrapper
   keeps its existing snake_case inputs (`merge_method`,
   `dependency_review`), so callers don't change, and maps them onto
-  the action's.
+  the action's. The `pr` input gates one PR, for a run started by
+  hand or by an event about that PR; empty, the gate sweeps every
+  open Dependabot PR, as the hourly central job does (MG-FR-001).
 
 ## Risks / Trade-offs
 

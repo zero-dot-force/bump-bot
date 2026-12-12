@@ -192,8 +192,7 @@ unbound-force/website#660, opened before the implementing PR merges.
 
 What the gate checks is unchanged. The dependency review keeps the
 incumbent's policy (every severity, runtime scope) through a
-different API, and a
-review that cannot complete keeps auto-merge off. The breaker moves
-out of target repos into dependency-ops' custody; it is the same
-`BUMP_BOT_BREAKER` variable, and the README documents where it must
-be set.
+different API, and a review that cannot complete keeps auto-merge
+off. The breaker moves out of target repos into dependency-ops'
+custody; it is the same `BUMP_BOT_BREAKER` variable, and the README
+documents where it must be set.

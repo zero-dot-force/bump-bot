@@ -19,7 +19,8 @@ cat >"$t/bin/gh" <<'EOF'
 # gh api <path> [--paginate] [--jq expr] | gh pr <anything> (logged)
 # `gh pr merge` updates PR 7's fixture: --disable-auto clears auto-merge,
 # --auto records FAKE_ENABLER as the enabler ("merged" marks it merged
-# instead, "gone" deletes the fixture so the read-back fails).
+# instead, "closed" closes it unmerged, "gone" deletes the fixture so the
+# read-back fails).
 if [ "$1" = pr ]; then
   echo "gh $*" >>"$FAKE_API/calls"
   f=$FAKE_API/repos_o_r_pulls_7.json
@@ -29,6 +30,7 @@ if [ "$1" = pr ]; then
       *" --auto "*)
         case ${FAKE_ENABLER:-} in
           gone) rm -f "$f" ;;
+          closed) jq '.state = "closed" | .auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f" ;;
           merged) jq '.merged = true | .auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f" ;;
           *) jq --arg l "${FAKE_ENABLER:-}" '.auto_merge = {enabled_by: {login: $l}}' "$f" >"$f.new" && mv "$f.new" "$f" ;;
         esac ;;
@@ -202,8 +204,15 @@ happy
 jq --arg m "$(printf 'bump\n\n---\nupdated-dependencies:\n- dependency-name: "x$(touch %s/pwned)`touch %s/pwned`\\n::warning::injected"\n  update-type: version-update:semver-minor\n...\n' "$t" "$t")" \
   '.[0].commit.message = $m' "$t/api/repos_o_r_pulls_7_commits_per_page_100.json" | api "repos/o/r/pulls/7/commits?per_page=100"
 check on - "a dependency name built to inject is only data"
-if [ ! -e "$t/pwned" ] && grep -qF ' ::warning::injected (minor, ' "$t/out"; then
+cp "$t/out" "$t/inj"
+if [ ! -e "$t/pwned" ] && grep -qF ' ::warning::injected (minor, ' "$t/inj"; then
   ok "facts: the injected name runs nothing and stays on one log line"; else fail "facts: the injected name runs nothing and stays on one log line"; fi
+happy
+jq '.[0].commit.message |= sub("dependency-name: dep-minor"; "dependency-name: \"::stop-commands::tok\"")' \
+  "$t/api/repos_o_r_pulls_7_commits_per_page_100.json" | api "repos/o/r/pulls/7/commits?per_page=100"
+check on - "a dependency name starting with ::"
+if ! grep -q '^::stop-commands::' "$t/out" && grep -qF '#7: ::stop-commands::tok (minor' "$t/out"; then
+  ok "facts: a value starting with :: never starts a log line"; else fail "facts: a value starting with :: never starts a log line"; fi
 
 # --- repo -------------------------------------------------------------------
 repo() { REPO=o/r BASE=main METHOD=${1:-rebase} bash "$scripts/repo.sh" >"$t/out" 2>&1; }
@@ -269,6 +278,11 @@ jq -n --arg n "$(printf 'x$(touch %s/pwned)`touch %s/pwned`\n::warning::injected
   api "repos/o/r/dependency-graph/compare/cccc...$HEAD"
 if ! dr && [ ! -e "$t/pwned" ] && grep -qF ' ::warning::injected@1 (gomod): low GHSA-y s ::error::x' "$t/out"; then
   ok "depreview: an injected name runs nothing and stays on one log line"; else fail "depreview: an injected name runs nothing and stays on one log line"; fi
+jq -n '[{change_type: "added", name: "::stop-commands::tok", version: "1", ecosystem: "gomod",
+  vulnerabilities: [{severity: "low", advisory_ghsa_id: "GHSA-z", advisory_summary: "::add-mask::x"}]}]' |
+  api "repos/o/r/dependency-graph/compare/cccc...$HEAD"
+if ! dr && ! grep -qE '^::(stop-commands|add-mask)::' "$t/out" && grep -qF 'dependency review: ::stop-commands::tok@1' "$t/out"; then
+  ok "depreview: a value starting with :: never starts a log line"; else fail "depreview: a value starting with :: never starts a log line"; fi
 cmp=$t/api/repos_o_r_dependency-graph_compare_cccc...$HEAD.json
 rm -f "$cmp"
 if ! dr && grep -q "didn't answer.*HTTP 404" "$t/out"; then ok "depreview: no dependency graph fails closed, error named"; else fail "depreview: no dependency graph fails closed, error named"; fi
@@ -329,6 +343,9 @@ if [ "$(cat "$t/status")" != 0 ] && grep -q "couldn't read" "$t/out"; then
 check_apply "$(FAKE_ENABLER=merged apply on "" success success "app[bot]")" "$on" "an immediate merge isn't a mismatch"
 if [ "$(cat "$t/status")" = 0 ] && grep -q "merged at once" "$t/out"; then
   ok "apply: an immediate merge succeeds"; else fail "apply: an immediate merge succeeds"; fi
+check_apply "$(FAKE_ENABLER=closed apply on "" success success "app[bot]")" "$on" "a PR closed during the run is left alone"
+if [ "$(cat "$t/status")" = 0 ] && grep -q "closed during the run" "$t/out"; then
+  ok "apply: a PR closed during the run succeeds"; else fail "apply: a PR closed during the run succeeds"; fi
 
 # --- the token stays out of command lines and logs (MG-FR-006) ---------------
 if grep -nE 'GH_TOKEN|set -[a-z]*x|bash -x' "$here"/../gate/scripts/*.sh | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'; then

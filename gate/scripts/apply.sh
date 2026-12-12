@@ -32,12 +32,15 @@ enable() {
   # Read the enabler back: if it isn't SELF (a wrong gate-login, say), the
   # breaker and the cooldown re-checks couldn't turn this auto-merge off
   # later, so turn it off now and fail. gh merges at once instead of
-  # enabling when nothing is left to wait for; that merge is SELF's too.
-  local got merged by
-  got=$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.merged) \(.auto_merge.enabled_by.login // "")"') || got="unreadable "
-  merged=${got%% *} by=${got#* }
+  # enabling when nothing is left to wait for; that merge is SELF's too. A
+  # PR closed meanwhile has no auto-merge left to turn off.
+  local got merged state by
+  got=$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.merged) \(.state) \(.auto_merge.enabled_by.login // "")"') || got="unreadable unreadable "
+  read -r merged state by <<<"$got"
   if [ "$merged" = true ]; then
     echo "merged at once: nothing was left to wait for"
+  elif [ "$state" = closed ]; then
+    echo "closed during the run: no auto-merge left to turn off"
   elif [ "$by" = "$SELF" ]; then
     echo "auto-merge on for $HEAD_SHA"
   else
