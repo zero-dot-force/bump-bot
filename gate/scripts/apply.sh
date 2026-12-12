@@ -4,7 +4,8 @@
 # treats auto-merge turned on by a login in ADOPT (its predecessors, e.g. a
 # retired in-repo gate) as its own, taking it over while every condition
 # holds. Anyone else's auto-merge is theirs. After enabling, it reads the
-# enabler back and fails closed if it isn't SELF.
+# enabler back and fails closed if it isn't SELF. A PR that merges or
+# closes during the run is a success either way: nothing is left armed.
 # Env: REPO, PR, URL, HEAD_SHA, AUTO_BY, WANT, WHY, REPO_OK, REVIEW_OK,
 # METHOD, SELF, ADOPT (space-separated logins, may be empty), GH_TOKEN.
 set -euo pipefail
@@ -27,6 +28,33 @@ if [ -n "$AUTO_BY" ]; then
   fi
 fi
 
+# GitHub's text is logged as data (MG-FR-007), like facts.sh does.
+oneline() { printf '%s' "$1" | tr '\000-\037\177' ' '; }
+
+# Turns auto-merge off. If GitHub refuses because the PR merged, closed or
+# was disarmed meanwhile, that's success; finished=true says the PR merged
+# or closed. Fails only if the PR is still armed or can't be read.
+finished=false
+disable() {
+  gh pr merge --disable-auto "$URL" && return 0
+  local got merged state armed
+  got=$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.merged) \(.state) \(.auto_merge != null)"') || {
+    echo "::error::couldn't turn auto-merge off for $URL or read it back; turn it off by hand"
+    return 1
+  }
+  read -r merged state armed <<<"$got"
+  if [ "$merged" = true ]; then
+    echo "merged during the run: nothing to turn off"; finished=true
+  elif [ "$state" = closed ]; then
+    echo "closed during the run: nothing to turn off"; finished=true
+  elif [ "$armed" = false ]; then
+    echo "auto-merge was already off"
+  else
+    echo "::error::couldn't turn auto-merge off for $URL; turn it off by hand"
+    return 1
+  fi
+}
+
 enable() {
   gh pr merge --auto "--$METHOD" --match-head-commit "$HEAD_SHA" "$URL"
   # Read the enabler back: if it isn't SELF (a wrong gate-login, say), the
@@ -45,8 +73,8 @@ enable() {
     echo "auto-merge on for $HEAD_SHA"
   else
     [ "$merged" != unreadable ] || echo "::error::couldn't read $URL back after enabling auto-merge"
-    gh pr merge --disable-auto "$URL" || echo "::warning::couldn't turn auto-merge off for $URL; turn it off by hand"
-    echo "::error::auto-merge read back as enabled by '${by:-nobody}', not the gate login '$SELF'; turned it off. Is gate-login right?"
+    disable || true
+    echo "::error::auto-merge read back as enabled by '$(oneline "${by:-nobody}")', not the gate login '$SELF'; turned it off. Is gate-login right?"
     exit 1
   fi
 }
@@ -57,14 +85,14 @@ if [ "$want" = on ]; then
     self) echo "auto-merge is already on (by $SELF)" ;;
     adopted)
       echo "taking over auto-merge from $AUTO_BY"
-      gh pr merge --disable-auto "$URL"
-      enable
+      disable
+      [ "$finished" = true ] || enable
       ;;
     other) echo "auto-merge is already on (by $AUTO_BY); leaving it" ;;
   esac
 elif [ "$owner" = self ] || [ "$owner" = adopted ]; then
-  gh pr merge --disable-auto "$URL"
-  echo "auto-merge off${AUTO_BY:+ (was on by $AUTO_BY)}: $why"
+  disable
+  [ "$finished" = true ] || echo "auto-merge off${AUTO_BY:+ (was on by $AUTO_BY)}: $why"
 else
   # Auto-merge someone else turned on is theirs to turn off.
   echo "left as is${AUTO_BY:+ (auto-merge on by $AUTO_BY)}: $why"

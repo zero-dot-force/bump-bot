@@ -257,9 +257,13 @@ The gate notices the merge on its next run and calls
   convention for actions (`review/` does too). The reusable wrapper
   keeps its existing snake_case inputs (`merge_method`,
   `dependency_review`), so callers don't change, and maps them onto
-  the action's. The `pr` input gates one PR, for a run started by
-  hand or by an event about that PR; empty, the gate sweeps every
-  open Dependabot PR, as the hourly central job does (MG-FR-001).
+  the action's, and checks `gate/` out at its own commit
+  (`job.workflow_repository`, `job.workflow_sha`, which a run on
+  2026-12-12 showed name the called workflow, not the caller), so a
+  caller's pin covers both. The `pr` input gates one PR, for a run
+  started by hand or by an event about that PR; empty, the gate sweeps
+  every open Dependabot PR, as the hourly central job does
+  (MG-FR-001).
 
 ## Risks / Trade-offs
 

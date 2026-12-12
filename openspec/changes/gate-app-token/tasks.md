@@ -28,13 +28,17 @@
   any added runtime dependency with a known vulnerability blocks (no
   scope counts as runtime); a review that cannot complete fails
   closed (MG-FR-004).
-- [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with
+- [x] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with
   `GITHUB_TOKEN`, `gate-login: github-actions[bot]` and no `adopt`,
   mapping its snake_case inputs onto the action's; callers keep their
-  triggers. Retire `scripts/test-merge-gate.sh`, keeping its two
-  event-selection cases (a review on Dependabot's PR; a person's PR
-  never touched), which test the wrapper, not `gate/`, and run
-  `scripts/test-gate.sh` in its place in `ci.yml`.
+  triggers. It checks `gate/` out at its own commit
+  (`job.workflow_repository`, `job.workflow_sha`) rather than a fixed
+  SHA, so pinning the workflow pins the gate and the two never drift.
+  Retire `scripts/test-merge-gate.sh`, keeping its two event-selection
+  cases (a review on Dependabot's PR; a person's PR never touched),
+  which test the wrapper, not `gate/`; run `scripts/test-gate.sh` in
+  its place in `ci.yml`; and narrow `scripts/test-review.sh`'s drift
+  check to `gate/scripts/facts.sh`.
 - [x] 2.4 `scripts/test-gate.sh`: cover the scripts against recorded
   API responses — every case `scripts/test-merge-gate.sh` covers for
   the steps that move (selection, facts and cooldowns, the reviewer's
@@ -55,21 +59,19 @@
 
 ## 3. Docs
 
-- [ ] 3.1 README: the two ways to run the gate; the push-workflow gap
+- [x] 3.1 README: the two ways to run the gate; the push-workflow gap
   and the undeleted head branch with `GITHUB_TOKEN`; why an App key
   doesn't belong in a target repo's secrets (design, option B); the
   App permissions for the central gate; `gate-login` and `adopt`; the
-  dependency graph and a Linux runner as prerequisites (#92, #99),
-  and what it blocks (every
-  severity, runtime scope); where the breaker variable must be set,
-  in the circuit breaker section too, and that during a gate outage
-  armed PRs need auto-merge turned off by hand, and that a PR stays
-  armed for up to an hour after a condition stops holding (#97); a
-  warning that
-  running both gates on one repo lets the in-repo gate merge as
-  `github-actions[bot]` first; and the Development block's test
-  command and test description, once `scripts/test-gate.sh` replaces
-  `scripts/test-merge-gate.sh`.
+  dependency graph and a Linux runner as prerequisites (#92, #99), and
+  what it blocks (every severity, runtime scope); where the breaker
+  variable must be set, in the circuit breaker section too, and that
+  during a gate outage armed PRs need auto-merge turned off by hand,
+  and that a PR stays armed for up to an hour after a condition stops
+  holding (#97); a warning that running both gates on one repo lets
+  the in-repo gate merge as `github-actions[bot]` first; and the
+  Development block's test command and test description, once
+  `scripts/test-gate.sh` replaces `scripts/test-merge-gate.sh`.
 - [ ] 3.2 Keep unbound-force/website#660 (docs), #661 (blog) and #662
   (tutorial) current with what this change ships, and link the
   implementing PRs from #660 before they merge.
@@ -83,7 +85,7 @@
   bump-bot, `bump-bot.yml`, and the README sentence saying bump-bot
   runs its own gate with it. Do 4.2 right after, so the window where
   nothing gates the repo stays short (design, Risks).
-- [ ] 4.2 unbound-force/dependency-ops: a gate job running `gate/`
+- [x] 4.2 unbound-force/dependency-ops: a gate job running `gate/`
   with the App token hourly, `gate-login` from the token step's
   `app-slug` output plus `[bot]`, `adopt: github-actions[bot]`, adding
   a repo to its matrix only after 4.1. The job references `gate/` by

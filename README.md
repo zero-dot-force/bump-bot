@@ -14,7 +14,7 @@ The merge gate and the reviewer are built. The reviewer runs in shadow mode, whi
 
 ## Merge gate
 
-[`merge-gate.yml`](.github/workflows/merge-gate.yml) turns auto-merge on for a Dependabot PR when all of these hold, and off again when one stops holding:
+The [`gate`](gate/action.yml) action turns auto-merge on for a Dependabot PR when all of these hold, and off again when one stops holding:
 
 1. Dependabot opened the PR from a branch in the repo, and every commit on it is Dependabot's own, verified.
 2. Dependabot's metadata gives a known update type (the highest one, for a group).
@@ -22,11 +22,13 @@ The merge gate and the reviewer are built. The reviewer runs in shadow mode, whi
 4. The reviewer's latest review is an approval of the current head SHA.
 5. The circuit breaker is off.
 6. The repo allows auto-merge and the merge method, and the base branch requires at least one status check.
-7. `actions/dependency-review-action` finds no known vulnerabilities.
+7. The PR adds no runtime dependency with a known vulnerability, by the dependency graph.
 
-Auto-merge is turned on pinned to the head SHA, so a later push can't merge on an old approval. It uses only `GITHUB_TOKEN`.
+Auto-merge is turned on pinned to the head SHA, so a later push can't merge on an old approval. The gate runs on Linux runners only, and needs the repo's dependency graph on unless `dependency-review` is off. It runs hourly or on events, so a PR can stay armed for up to an hour after a condition stops holding; turn auto-merge off by hand to stop it at once.
 
-### Use it
+There are two ways to run it. [`merge-gate.yml`](.github/workflows/merge-gate.yml) runs it in the repo being gated, with `GITHUB_TOKEN`; it checks the action out at its own commit, so pinning the workflow pins the gate. Or run the action with a GitHub App's token from another repo, which is what makes the merge start the base branch's workflows (see [Run it with an App token](#run-it-with-an-app-token)).
+
+### Use it with GITHUB_TOKEN
 
 ```yaml
 name: bump-bot merge gate
@@ -59,7 +61,7 @@ jobs:
 | `cooldowns` | `patch=3 minor=7 major=14 github_actions=14` | Days a PR stays open before it can merge, by update type and by Dependabot ecosystem (from the branch name). The longer one wins. An update type with no entry never merges. |
 | `breaker` | `off` | Anything but `off` stops merges and turns off auto-merge the gate turned on. |
 | `merge_method` | `rebase` | `rebase`, `squash` or `merge`. |
-| `dependency_review` | `true` | Needs the dependency graph. |
+| `dependency_review` | `true` | Block on known vulnerabilities in added runtime dependencies. Needs the dependency graph. |
 
 bump-bot's own Dependabot PRs are gated centrally, the way [Run it with an App token](#run-it-with-an-app-token) describes: Unbound Force's private dependency-ops repo runs the `gate` action hourly with the uf-bump-bot App's token, pinned by SHA.
 
@@ -79,9 +81,8 @@ To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a
           private-key: ${{ secrets.BUMP_BOT_APP_KEY }}
           owner: my-org
           repositories: my-repo
-          permission-contents: write
+          permission-contents: write # reading merge settings, and turning auto-merge on
           permission-pull-requests: write
-          permission-checks: read
       - uses: zero-dot-force/bump-bot/gate@<sha> # <tag>
         with:
           repository: my-org/my-repo
@@ -91,7 +92,9 @@ To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a
           breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}
 ```
 
-It takes the workflow's inputs, kebab-cased (`cooldowns`, `breaker`, `merge-method`, `dependency-review`), plus:
+Run it on a Linux runner, one job at a time per gated repo (`concurrency: group: bump-bot-gate-my-org-my-repo`, `cancel-in-progress: false`), so a run started by hand and the hourly one never act on the same PR at once. The App needs contents write and pull requests write on each repo it gates.
+
+It takes the workflow's inputs, kebab-cased (`reviewer`, `cooldowns`, `breaker`, `merge-method`, `dependency-review`), plus:
 
 | Input | Default | What it does |
 | --- | --- | --- |
@@ -99,7 +102,7 @@ It takes the workflow's inputs, kebab-cased (`cooldowns`, `breaker`, `merge-meth
 | `adopt` | empty | Logins whose auto-merge the gate takes over as its own, e.g. `github-actions[bot]` when this gate replaces a repo's in-repo gate. It turns their auto-merge off when a condition stops holding (the breaker too), and while every condition holds turns it off and back on as `gate-login`, so the merge starts push workflows. |
 | `pr` | empty | Gate only this PR number. |
 
-Dependency review uses the dependency graph's compare API, so it works on any repo the token can read, and the dependency graph must be on there. It applies the same policy as the workflow's `actions/dependency-review-action` with its defaults: it blocks any added runtime dependency (one with no scope counts as runtime) with a known vulnerability of any severity, including an update to a version that is still vulnerable, and blocks the PR if the graph doesn't answer. Development-scope dependencies don't block, under either.
+Dependency review uses the dependency graph's compare API, so it works on any repo the token can read, and the dependency graph must be on there; a private repo also needs GitHub Advanced Security. It applies the policy `actions/dependency-review-action` applies with its defaults, which the gate used before: it blocks any added runtime dependency (one with no scope counts as runtime) with a known vulnerability of any severity, including an update to a version that is still vulnerable, and blocks the PR if the graph doesn't answer. Development-scope dependencies don't block.
 
 Run only one gate per repo. Remove a repo's in-repo caller before the central gate starts gating it: while both run, the in-repo gate turns auto-merge on first and the PR merges as `github-actions[bot]`. Set `adopt: github-actions[bot]` so the central gate takes over whatever the old one left on.
 
@@ -181,12 +184,11 @@ Tools are pinned in `mise.toml`.
 ```bash
 actionlint
 shellcheck scripts/*.sh review/scripts/*.sh gate/scripts/*.sh .eval/run.sh .eval/lib/*.sh .eval/fixtures/*/setup.sh
-scripts/test-merge-gate.sh
 scripts/test-gate.sh
 scripts/test-review.sh
 ```
 
-The merge gate's tests run the workflow's own steps, read out with `yq`, against a fake `gh`. The reviewer's tests run its scripts against fake `gh`, `git`, `curl`, `go` and `opencode`, so they touch no network and no model.
+The merge gate's tests run the action's scripts against a fake `gh` that answers from recorded API responses, plus the workflow's event-selection step, read out with `yq`. The reviewer's tests run its scripts against fake `gh`, `git`, `curl`, `go` and `opencode`, so they touch no network and no model.
 
 ### Evals
 

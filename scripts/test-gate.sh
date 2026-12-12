@@ -20,13 +20,22 @@ cat >"$t/bin/gh" <<'EOF'
 # `gh pr merge` updates PR 7's fixture: --disable-auto clears auto-merge,
 # --auto records FAKE_ENABLER as the enabler ("merged" marks it merged
 # instead, "closed" closes it unmerged, "gone" deletes the fixture so the
-# read-back fails).
+# read-back fails). FAKE_DISABLE makes --disable-auto fail as GitHub does
+# when the PR merged, closed or was disarmed meanwhile ("merged", "closed",
+# "off"), or with the PR still armed ("stuck").
 if [ "$1" = pr ]; then
   echo "gh $*" >>"$FAKE_API/calls"
   f=$FAKE_API/repos_o_r_pulls_7.json
   if [ -f "$f" ]; then
     case " $* " in
-      *" --disable-auto "*) jq '.auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f" ;;
+      *" --disable-auto "*)
+        case ${FAKE_DISABLE:-} in
+          merged) jq '.merged = true | .auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f"; exit 1 ;;
+          closed) jq '.state = "closed" | .auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f"; exit 1 ;;
+          off) jq '.auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f"; exit 1 ;;
+          stuck) exit 1 ;;
+          *) jq '.auto_merge = null' "$f" >"$f.new" && mv "$f.new" "$f" ;;
+        esac ;;
       *" --auto "*)
         case ${FAKE_ENABLER:-} in
           gone) rm -f "$f" ;;
@@ -347,6 +356,19 @@ check_apply "$(FAKE_ENABLER=closed apply on "" success success "app[bot]")" "$on
 if [ "$(cat "$t/status")" = 0 ] && grep -q "closed during the run" "$t/out"; then
   ok "apply: a PR closed during the run succeeds"; else fail "apply: a PR closed during the run succeeds"; fi
 
+# Turning auto-merge off when GitHub refuses because the PR moved on.
+for why in "merged:merged during the run" "closed:closed during the run" "off:already off"; do
+  FAKE_DISABLE=${why%%:*} apply off "app[bot]" success success "app[bot]" >/dev/null
+  if [ "$(cat "$t/status")" = 0 ] && grep -q "${why#*:}" "$t/out"; then
+    ok "apply: turning off a PR that ${why#*:} succeeds"; else fail "apply: turning off a PR that ${why#*:} succeeds"; fi
+done
+FAKE_DISABLE=stuck apply off "app[bot]" success success "app[bot]" >/dev/null
+if [ "$(cat "$t/status")" != 0 ] && grep -q "turn it off by hand" "$t/out"; then
+  ok "apply: a PR still armed after a failed turn-off fails the run"; else fail "apply: a PR still armed after a failed turn-off fails the run"; fi
+got=$(ADOPT="github-actions[bot]" FAKE_DISABLE=merged apply on "github-actions[bot]" success success "app[bot]")
+if [ "$(cat "$t/status")" = 0 ] && [ "$got" = "$off" ]; then
+  ok "apply: a takeover whose PR merged meanwhile doesn't re-enable"; else fail "apply: a takeover whose PR merged meanwhile doesn't re-enable (got '$got')"; fi
+
 # --- the token stays out of command lines and logs (MG-FR-006) ---------------
 if grep -nE 'GH_TOKEN|set -[a-z]*x|bash -x' "$here"/../gate/scripts/*.sh | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'; then
   echo "FAIL token: gate scripts touch GH_TOKEN or trace commands"; fails=$((fails + 1))
@@ -389,6 +411,32 @@ mkdir -p "$t/noyq" # PATH with gh, jq, bash and dirname, but no yq
 for exe in gh jq bash dirname; do ln -s "$(command -v "$exe")" "$t/noyq/$exe"; done
 if PATH="$t/noyq" REPO=o/r REVIEWER=x SELF=y METHOD=rebase COOLDOWNS='' BREAKER=off DEPENDENCY_REVIEW=true bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "yq is required" "$t/out"; then
   fail "gate: fails loudly when yq is missing"; else ok "gate: fails loudly when yq is missing"; fi
+
+# --- merge-gate.yml, the GITHUB_TOKEN wrapper ---------------------------------
+# Its select step is read out with yq, so the workflow stays the only copy.
+wf=$here/../.github/workflows/merge-gate.yml
+select_run=$(yq '.jobs.gate.steps[] | select(.id == "select") | .run' "$wf")
+wsel() { # <event> [event json] -> "run=... pr=..."
+  : >"$t/o"
+  echo "${2:-{\}}" >"$t/event.json"
+  EVENT=$1 GITHUB_EVENT_PATH=$t/event.json GITHUB_OUTPUT=$t/o bash -c "$select_run" >"$t/out" 2>&1
+  tr '\n' ' ' <"$t/o"
+}
+check_wsel() { if [ "$1" = "$2" ]; then ok "wrapper: $3"; else fail "wrapper: $3 (got '$1')"; fi; }
+check_wsel "$(wsel pull_request_review '{"pull_request": {"number": 7, "user": {"login": "dependabot[bot]"}}}')" "run=true pr=7 " "a review on Dependabot's PR gates that PR"
+check_wsel "$(wsel pull_request '{"pull_request": {"number": 8, "user": {"login": "someone"}}}')" "run=false " "a person's PR is never touched"
+check_wsel "$(wsel schedule)" "run=true pr= " "a schedule sweeps every Dependabot PR"
+# Every input the wrapper passes exists on the action, and every required
+# one is passed; the wrapper uses the action from its own commit.
+passed=$(yq '.jobs.gate.steps[] | select(.uses == "./.bump-bot-gate/gate") | .with | keys | .[]' "$wf" | sort)
+declared=$(yq '.inputs | keys | .[]' "$here/../gate/action.yml" | sort)
+required=$(yq '.inputs | to_entries | .[] | select(.value.required == true) | .key' "$here/../gate/action.yml" | sort)
+if [ -n "$passed" ] && [ -z "$(comm -23 <(echo "$passed") <(echo "$declared"))" ] && [ -z "$(comm -13 <(echo "$passed") <(echo "$required"))" ]; then
+  ok "wrapper: passes only the action's inputs, and all the required ones"
+else printf 'passed:\n%s\n' "$passed" >"$t/out"; fail "wrapper: passes only the action's inputs, and all the required ones"; fi
+# shellcheck disable=SC2016 # the literal expression is what's checked
+if [ "$(yq '.jobs.gate.steps[] | select(.uses == "actions/checkout*") | .with.ref' "$wf")" = '${{ job.workflow_sha }}' ]; then
+  ok "wrapper: checks the action out at its own commit"; else echo "FAIL wrapper: checks the action out at its own commit"; fails=$((fails + 1)); fi
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)"

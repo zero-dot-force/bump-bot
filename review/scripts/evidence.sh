@@ -73,7 +73,7 @@ case $eco in
 esac
 
 # Dependabot's metadata block in the head commit. These lines are the merge
-# gate's own (.github/workflows/merge-gate.yml, step 2), kept identical so
+# gate's own (gate/scripts/facts.sh, step 2), kept identical so
 # the two agree; scripts/test-review.sh fails if they drift.
 msg=$(gh api "repos/$REPO/commits/$head_sha" --jq .commit.message)
 meta=$(awk '/^---$/ {on = 1; next} /^\.\.\.$/ {on = 0} on' <<<"$msg")

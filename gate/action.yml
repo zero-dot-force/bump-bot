@@ -4,7 +4,8 @@ description: >-
   gate condition holds (Dependabot's own verified commits, a known update
   type past its cooldown, the reviewer's approval of the head, the breaker
   off, safe repo settings, no known vulnerabilities), and off again when one
-  stops holding. Deterministic: no model, no secrets beyond the token.
+  stops holding. Deterministic: no model, no secrets beyond the token. Runs
+  on Linux runners (x86_64 or arm64) only.
 
 inputs:
   repository:
@@ -87,7 +88,9 @@ runs:
           amd64) digest=d56bf5c6819e8e696340c312bd70f849dc1678a7cda9c2ad63eebd906371d56b ;;
           arm64) digest=03061b2a50c7a498de2bbb92d7cb078ce433011f085a4994117c2726be4106ea ;;
         esac
-        curl -fsSL -o "$RUNNER_TEMP/yq" "https://github.com/mikefarah/yq/releases/download/v4.53.2/yq_linux_$arch"
+        curl -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 \
+          -o "$RUNNER_TEMP/yq" "https://github.com/mikefarah/yq/releases/download/v4.53.2/yq_linux_$arch" ||
+          { echo "::error::couldn't download yq v4.53.2 ($arch) from GitHub releases; rerun the job"; exit 1; }
         printf '%s  %s\n' "$digest" "$RUNNER_TEMP/yq" | sha256sum -c - ||
           { echo "::error::the downloaded yq ($arch) failed its pinned sha256 check; not installing it"; exit 1; }
         mkdir -p "$RUNNER_TEMP/gate-bin"

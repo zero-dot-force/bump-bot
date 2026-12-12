@@ -1,24 +1,15 @@
-# bump-bot merge gate
-# ===================
-# The only thing in bump-bot that turns on auto-merge. It's deterministic:
-# no LLM, no secrets, only GITHUB_TOKEN. Each run reconciles auto-merge on
-# Dependabot PRs: on when every condition below holds, off again (if the
-# gate turned it on) when one stops holding.
+# bump-bot merge gate, for a repo gating itself with GITHUB_TOKEN
+# ================================================================
+# Runs the gate action (gate/action.yml) on this repository's Dependabot
+# PRs, checked out at this workflow's own commit, so the workflow and the
+# action never drift apart. Deterministic: no LLM, no secrets, only
+# GITHUB_TOKEN. The action's description and README.md list the gate's
+# conditions.
 #
-#   1. Dependabot opened the PR from a branch in this repo, and every commit
-#      on it is Dependabot's own, verified.
-#   2. Dependabot's metadata in the head commit gives a known update type
-#      (the highest one, for a group).
-#   3. The PR has been open longer than the cooldown for its tier: the
-#      update type's days, or the ecosystem's if that's longer.
-#   4. `reviewer`'s latest review is APPROVED, on the current head SHA.
-#   5. The circuit breaker is off.
-#   6. The repo allows auto-merge and the merge method, and the base branch
-#      requires at least one status check, so nothing merges before CI.
-#   7. actions/dependency-review-action finds no known vulnerabilities.
-#
-# Auto-merge is turned on with --match-head-commit, so a later push can't
-# merge on an old approval, and the next run turns it off.
+# A merge enabled with GITHUB_TOKEN is github-actions[bot]'s: GitHub starts
+# no workflows for it, so the merge's push to the base branch runs no CI or
+# release workflow. To avoid that, run the action with a GitHub App's token
+# from another repo instead (README.md, "Run it with an App token").
 #
 # Caller triggers: pull_request_review (an approval), pull_request
 # (synchronize, reopened: a new push), schedule (a cooldown ends without an
@@ -51,227 +42,62 @@ on:
         type: string
         default: rebase
       dependency_review:
-        description: Block on actions/dependency-review-action (needs the dependency graph).
+        description: Block on known vulnerabilities in added dependencies (needs the dependency graph).
         type: boolean
         default: true
 
 permissions: {}
 
 jobs:
-  select:
-    name: Select PRs
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      prs: ${{ steps.select.outputs.prs }}
-    steps:
-      - id: select
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          # A PR event names its PR; anything else sweeps every open
-          # Dependabot PR. A PR that isn't Dependabot's is never touched.
-          case $EVENT in
-            pull_request | pull_request_review)
-              prs=$(jq -c 'if .pull_request.user.login == "dependabot[bot]" then [.pull_request.number] else [] end' "$GITHUB_EVENT_PATH")
-              ;;
-            *)
-              prs=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate \
-                --jq '.[] | select(.user.login == "dependabot[bot]") | .number' | jq -cs .)
-              ;;
-          esac
-          echo "prs=$prs" >>"$GITHUB_OUTPUT"
-          echo "Dependabot PRs to check: $prs"
-
   gate:
-    name: "Gate #${{ matrix.pr }}"
-    needs: select
-    if: needs.select.outputs.prs != '[]'
+    name: Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        pr: ${{ fromJSON(needs.select.outputs.prs) }}
+    timeout-minutes: 15
+    # One run at a time per repo: a PR event and a sweep never act on the
+    # same PR at once, and a queued run is replaced by a newer one.
     concurrency:
-      group: bump-bot-gate-${{ github.repository }}-${{ matrix.pr }}
+      group: bump-bot-gate-${{ github.repository }}
       cancel-in-progress: false
     permissions:
       contents: write # gh pr merge --auto
       pull-requests: write # enable and disable auto-merge
     steps:
-      - id: facts
+      - id: select
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ matrix.pr }}
-          REVIEWER: ${{ inputs.reviewer }}
-          COOLDOWNS: ${{ inputs.cooldowns }}
-          BREAKER: ${{ inputs.breaker }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          out() { echo "$1=$2" >>"$GITHUB_OUTPUT"; }
-          skip() { out skip true; echo "#$PR: $1; not touching it"; exit 0; }
-          [ -n "$REVIEWER" ] || { echo "::error::reviewer is empty"; exit 1; }
-          for kv in $COOLDOWNS; do
-            [[ $kv =~ ^[a-z_]+=[0-9]+$ ]] || { echo "::error::cooldowns: '$kv' isn't key=days"; exit 1; }
-          done
-          days_for() { for kv in $COOLDOWNS; do [ "${kv%%=*}" != "$1" ] || { echo "${kv#*=}"; return; }; done; }
-
-          pr=$(gh api "repos/$REPO/pulls/$PR")
-          [ "$(jq -r .user.login <<<"$pr")" = "dependabot[bot]" ] || skip "not Dependabot's"
-          [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || skip "its branch isn't in $REPO"
-          [ "$(jq -r .state <<<"$pr")" = open ] || skip "not open"
-          out skip false
-          head_sha=$(jq -r .head.sha <<<"$pr")
-          head_ref=$(jq -r .head.ref <<<"$pr")
-          out head_sha "$head_sha"
-          out base_sha "$(jq -r .base.sha <<<"$pr")"
-          out base_ref "$(jq -r .base.ref <<<"$pr")"
-          out url "$(jq -r .html_url <<<"$pr")"
-          out auto_by "$(jq -r '.auto_merge.enabled_by.login // ""' <<<"$pr")"
-          created=$(jq -r '.created_at | fromdateiso8601' <<<"$pr")
-
-          no=() # every reason auto-merge must be off
-
-          # 1. Every commit is Dependabot's own, verified.
-          commits=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
-            --jq '.[] | {sha, login: (.author.login // ""), verified: .commit.verification.verified, message: .commit.message}' | jq -s .)
-          others=$(jq '[.[] | select(.login != "dependabot[bot]" or .verified != true)] | length' <<<"$commits")
-          [ "$others" = 0 ] || no+=("$others commit(s) aren't Dependabot's own verified commits")
-
-          # 2. The update type, from the metadata block in the head commit.
-          # review/scripts/evidence.sh reads it with these same lines; keep
-          # them identical (scripts/test-review.sh checks).
-          msg=$(jq -r --arg s "$head_sha" '.[] | select(.sha == $s) | .message' <<<"$commits")
-          meta=$(awk '/^---$/ {on = 1; next} /^\.\.\.$/ {on = 0} on' <<<"$msg")
-          deps='[]'
-          if [ -n "$meta" ]; then
-            deps=$(yq -o=json '.' <<<"$meta" 2>/dev/null | jq -c '.["updated-dependencies"] // [] | if type == "array" then . else [] end') || deps='[]'
-          fi
-          type=$(jq -r '
-            map(.["update-type"] // "" | sub("^version-update:semver-"; ""))
-            | if length == 0 or any(.[]; IN("patch", "minor", "major") | not) then "unknown"
-              else map({patch: 1, minor: 2, major: 3}[.]) | max | ["", "patch", "minor", "major"][.] end' <<<"$deps")
-          names=$(jq -r 'map(.["dependency-name"]) | join(", ")' <<<"$deps")
-          eco=""
-          case $head_ref in dependabot/*/*) eco=${head_ref#dependabot/} eco=${eco%%/*} ;; esac
-
-          # 3. The cooldown for its tier.
-          if [ "$type" = unknown ]; then
-            no+=("update type unknown")
-          else
-            days=$(days_for "$type")
-            if [ -z "$days" ]; then
-              no+=("$type updates never merge (no cooldown for $type)")
-            else
-              e=$(days_for "$eco")
-              if [ -n "$e" ] && [ "$e" -gt "$days" ]; then days=$e; fi
-              age=$((${NOW:-$(date +%s)} - created))
-              [ "$age" -ge $((days * 86400)) ] ||
-                no+=("cooldown: open $((age / 3600))h of ${days}d for $type${eco:+ in $eco}")
-            fi
-          fi
-
-          # 4. The reviewer's latest review approves the head SHA.
-          reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]' | jq -s .)
-          last=$(jq -c --arg r "$REVIEWER" \
-            '[.[] | select(.user.login == $r and (.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))] | last // empty' <<<"$reviews")
-          if [ -z "$last" ]; then
-            no+=("no review from $REVIEWER")
-          elif [ "$(jq -r .state <<<"$last")" != APPROVED ]; then
-            no+=("$REVIEWER's latest review is $(jq -r .state <<<"$last")")
-          elif [ "$(jq -r .commit_id <<<"$last")" != "$head_sha" ]; then
-            no+=("$REVIEWER approved an older commit")
-          fi
-
-          # 5. The circuit breaker.
-          [ "$BREAKER" = off ] || no+=("circuit breaker is '$BREAKER'")
-
-          echo "#$PR: ${names:-?} ($type${eco:+, $eco})"
-          if [ "${#no[@]}" -eq 0 ]; then
-            out want on
-            echo "every gate condition holds"
-          else
-            out want off
-            why=$(printf '%s; ' "${no[@]}")
-            out why "${why%; }"
-            echo "not yet: ${why%; }"
-          fi
-
-      - id: repo
-        if: steps.facts.outputs.want == 'on'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BASE: ${{ steps.facts.outputs.base_ref }}
-          METHOD: ${{ inputs.merge_method }}
-        run: |
-          set -euo pipefail
-          case $METHOD in
-            rebase | squash | merge) ;;
-            *) echo "::error::merge_method must be rebase, squash or merge, not '$METHOD'"; exit 1 ;;
+          # A PR event gates its PR, if it's Dependabot's; anything else
+          # sweeps every open Dependabot PR. A person's PR is never touched.
+          case $EVENT in
+            pull_request | pull_request_review)
+              if [ "$(jq -r .pull_request.user.login "$GITHUB_EVENT_PATH")" = "dependabot[bot]" ]; then
+                echo "run=true" >>"$GITHUB_OUTPUT"
+                echo "pr=$(jq -r .pull_request.number "$GITHUB_EVENT_PATH")" >>"$GITHUB_OUTPUT"
+              else
+                echo "run=false" >>"$GITHUB_OUTPUT"
+                echo "not Dependabot's PR; nothing to gate"
+              fi
+              ;;
+            *) echo "run=true" >>"$GITHUB_OUTPUT"; echo "pr=" >>"$GITHUB_OUTPUT" ;;
           esac
-          missing=()
-          settings=$(gh api "repos/$REPO" --jq "[.allow_auto_merge, .allow_${METHOD}_merge] | @tsv")
-          read -r auto allowed <<<"$settings"
-          [ "$auto" = true ] || missing+=("auto-merge is off for $REPO")
-          [ "$allowed" = true ] || missing+=("$METHOD merges are off for $REPO")
-          # Required checks, from rulesets and from classic branch protection.
-          ruleset=$(gh api "repos/$REPO/rules/branches/$BASE" \
-            --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]] | length')
-          classic=$(gh api "repos/$REPO/branches/$BASE" \
-            --jq '[.protection.required_status_checks.contexts // [] | .[]] | length')
-          if [ "$((ruleset + classic))" -eq 0 ]; then
-            missing+=("$BASE requires no status checks, so auto-merge would merge before CI")
-          fi
-          if [ "${#missing[@]}" -gt 0 ]; then
-            for m in "${missing[@]}"; do echo "::error::$m"; done
-            exit 1
-          fi
-          echo "$BASE requires $((ruleset + classic)) check(s); $METHOD auto-merge is allowed"
-
-      - id: review
-        if: steps.facts.outputs.want == 'on' && inputs.dependency_review
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      - if: steps.select.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          base-ref: ${{ steps.facts.outputs.base_sha }}
-          head-ref: ${{ steps.facts.outputs.head_sha }}
-          comment-summary-in-pr: never
-
-      - id: apply
-        if: always() && steps.facts.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          URL: ${{ steps.facts.outputs.url }}
-          HEAD_SHA: ${{ steps.facts.outputs.head_sha }}
-          AUTO_BY: ${{ steps.facts.outputs.auto_by }}
-          WANT: ${{ steps.facts.outputs.want }}
-          WHY: ${{ steps.facts.outputs.why }}
-          REPO_OK: ${{ steps.repo.outcome }}
-          REVIEW_OK: ${{ inputs.dependency_review && steps.review.outcome || 'success' }}
-          METHOD: ${{ inputs.merge_method }}
-        run: |
-          set -euo pipefail
-          want=$WANT why=$WHY
-          if [ "$want" = on ] && [ "$REPO_OK" != success ]; then want=off why="the repo settings check failed"; fi
-          if [ "$want" = on ] && [ "$REVIEW_OK" != success ]; then want=off why="dependency review failed"; fi
-          if [ "$want" = on ]; then
-            if [ -n "$AUTO_BY" ]; then
-              echo "auto-merge is already on (by $AUTO_BY)"
-            else
-              gh pr merge --auto "--$METHOD" --match-head-commit "$HEAD_SHA" "$URL"
-              echo "auto-merge on for $HEAD_SHA"
-            fi
-          elif [ "$AUTO_BY" = "github-actions[bot]" ]; then
-            gh pr merge --disable-auto "$URL"
-            echo "auto-merge off: $why"
-          else
-            # Auto-merge someone else turned on is theirs to turn off.
-            echo "left as is${AUTO_BY:+ (auto-merge on by $AUTO_BY)}: $why"
-          fi
+          # This workflow's own repository and commit, not the caller's.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .bump-bot-gate
+          persist-credentials: false
+      - if: steps.select.outputs.run == 'true'
+        uses: ./.bump-bot-gate/gate
+        with:
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          gate-login: github-actions[bot]
+          reviewer: ${{ inputs.reviewer }}
+          cooldowns: ${{ inputs.cooldowns }}
+          breaker: ${{ inputs.breaker }}
+          merge-method: ${{ inputs.merge_method }}
+          dependency-review: ${{ inputs.dependency_review }}
+          pr: ${{ steps.select.outputs.pr }}

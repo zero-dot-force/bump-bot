@@ -1,0 +1,7 @@
+# actionlint 1.7.12 doesn't know the job context's workflow_* properties
+# yet. GitHub documents them, and a run on 2026-12-12 showed that inside a
+# called workflow they name that workflow's own repository and commit.
+paths:
+  .github/workflows/merge-gate.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined'

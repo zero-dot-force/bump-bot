@@ -94,6 +94,6 @@ else
   out want off
   why=$(printf '%s; ' "${no[@]}")
   out why "${why%; }"
-  echo "not yet: ${why%; }"
+  echo "not yet: $(oneline "${why%; }")"
 fi
 
