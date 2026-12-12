@@ -61,7 +61,7 @@ jobs:
 | `merge_method` | `rebase` | `rebase`, `squash` or `merge`. |
 | `dependency_review` | `true` | Needs the dependency graph. |
 
-bump-bot runs its own gate with [`bump-bot.yml`](.github/workflows/bump-bot.yml), pinned by SHA like any caller. It's skipped until the `BUMP_BOT_REVIEWER` repo variable is set.
+bump-bot's own Dependabot PRs are gated centrally, the way [Run it with an App token](#run-it-with-an-app-token) describes: Unbound Force's private dependency-ops repo runs the `gate` action hourly with the uf-bump-bot App's token, pinned by SHA.
 
 The cooldown counts from when Dependabot opened the PR. Dependabot's own `cooldown` setting delays the PR itself, so a release's total age before it merges is the two added together.
 

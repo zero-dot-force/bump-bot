@@ -76,7 +76,7 @@
 
 ## 4. Rollout
 
-- [ ] 4.1 Per repo, before it joins the central matrix: check the
+- [x] 4.1 Per repo, before it joins the central matrix: check the
   breaker its maintainers rely on is set where dependency-ops reads it
   (org level or dependency-ops) and turn off by hand any auto-merge
   on its open Dependabot PRs, then remove the in-repo caller — for
