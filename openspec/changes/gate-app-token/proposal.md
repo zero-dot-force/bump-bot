@@ -68,7 +68,11 @@ exposed, and for UF that is most repos.
 - `merge-gate`: runs on any repository with the token it is given;
   keys its claims on auto-merge to its own login and takes over
   listed predecessors'; a merge it enables starts the base branch's
-  push workflows when that token is an App's.
+  push workflows when that token is an App's. The gating conditions
+  themselves (Dependabot-only selection, cooldowns, the reviewer's
+  approval, the breaker, repo settings) predate any spec and are
+  unchanged here; a follow-up merge-gate change writes them down as
+  MG-FR-007 onward.
 
 ### Modified Capabilities
 - None.
@@ -79,8 +83,10 @@ exposed, and for UF that is most repos.
   - new `gate/` action and scripts;
   - `merge-gate.yml` reduced to a wrapper;
   - `scripts/test-gate.sh` covers the scripts against recorded API
-    responses; `scripts/test-merge-gate.sh` is retired with the
-    wrapper, and `scripts/test-review.sh`'s drift check reads
+    responses, including every case `scripts/test-merge-gate.sh`
+    covers for the steps that move; that suite is retired when the
+    wrapper's gate logic moves into `gate/` (the wrapper itself
+    stays), and `scripts/test-review.sh`'s drift check reads
     `gate/scripts/facts.sh`;
   - README;
   - `bump-bot.yml` removed *before* dependency-ops starts gating

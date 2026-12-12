@@ -30,14 +30,16 @@
   mapping its snake_case inputs onto the action's; callers keep their
   triggers. Retire `scripts/test-merge-gate.sh`.
 - [ ] 2.4 `scripts/test-gate.sh`: cover the scripts against recorded
-  API responses — a vulnerable added dependency at low, moderate and
-  high severity, a vulnerability only in a removed dependency, a
-  review that cannot complete (graph disabled, rate limit, 5xx, 403,
-  malformed response), another repository, the gate's own auto-merge
-  turned off, someone else's left alone, an adopted one taken over and
-  turned off, a read-back mismatch, an empty `gate-login`, and no
-  script echoing the token, passing it as an argument or running with
-  `set -x`.
+  API responses — every case `scripts/test-merge-gate.sh` covers for
+  the steps that move (selection, facts and cooldowns, the reviewer's
+  approval, repo settings, apply), a vulnerable added dependency at
+  low, moderate and high severity, a vulnerability only in a removed
+  dependency, a review that cannot complete (graph disabled, rate
+  limit, 5xx, 403, malformed response), another repository, the
+  gate's own auto-merge turned off, someone else's left alone, an
+  adopted one taken over and turned off, a read-back mismatch, an
+  empty `gate-login`, and no script echoing the token, passing it as
+  an argument or running with `set -x`.
 
 ## 3. Docs
 
@@ -57,9 +59,11 @@
 
 - [ ] 4.1 Per repo, before it joins the central matrix: check the
   breaker its maintainers rely on is set where dependency-ops reads it
-  (org level or dependency-ops), then remove the in-repo caller — for
-  bump-bot, `bump-bot.yml`. The gate-less interim fails closed: a
-  gated merge waits at most one hourly cycle.
+  (org level or dependency-ops) and turn off by hand any auto-merge
+  on its open Dependabot PRs, then remove the in-repo caller — for
+  bump-bot, `bump-bot.yml`, and the README sentence saying bump-bot
+  runs its own gate with it. Do 4.2 right after, so the window where
+  nothing gates the repo stays short (design, Risks).
 - [ ] 4.2 unbound-force/dependency-ops: a gate job running `gate/`
   with the App token hourly, `gate-login` from the token step's
   `app-slug` output plus `[bot]`, `adopt: github-actions[bot]`, adding

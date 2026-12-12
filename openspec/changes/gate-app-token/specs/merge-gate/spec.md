@@ -1,12 +1,14 @@
 Requirement numbering: this change allocates MG-FR-001 to MG-FR-006
 for the `merge-gate` capability. MG-FR-007 onward is reserved for
-later merge-gate changes. The `reviewer` capability's requirements
+later merge-gate changes; the next is meant to backfill the gating
+conditions this change leaves unchanged (proposal, Capabilities). The
+`reviewer` capability's requirements
 live in its own deltas (`openspec/changes/reviewer-*/specs/reviewer/`,
 and `openspec/specs/reviewer/` once archived).
 
 ## ADDED Requirements
 
-### Requirement: The gate runs on any repository with the token it is given
+### Requirement: The gate runs on any repository with its given token
 
 MG-FR-001. The gate MUST take the target repository and the token from
 its inputs, and MUST use that token for every read and for turning
@@ -54,7 +56,7 @@ auto-merge off and fail the run.
 - **WHEN** the gate runs
 - **THEN** it fails before reading or changing any PR
 
-### Requirement: The gate takes over auto-merge its predecessors enabled
+### Requirement: The gate takes over its predecessors' auto-merge
 
 MG-FR-003. The gate MUST treat auto-merge enabled by a login in its
 adopt list as its own: when a condition stops holding it MUST turn
@@ -73,7 +75,7 @@ off and back on as its own login.
 - **WHEN** the gate runs
 - **THEN** auto-merge is off for the PR
 
-### Requirement: The dependency review blocks known vulnerabilities and fails closed
+### Requirement: Dependency review fails closed on vulnerabilities
 
 MG-FR-004. Whichever token the gate runs with — `GITHUB_TOKEN` in the
 repository or an App token from another — the gate MUST keep
@@ -103,7 +105,7 @@ cannot complete.
 - **WHEN** the gate runs
 - **THEN** auto-merge stays off, and the log names the error
 
-### Requirement: A merge the gate enables with an App token starts push workflows
+### Requirement: An App-token merge starts push workflows
 
 MG-FR-005. When the gate runs with a GitHub App installation token,
 the push to the base branch from a merge it enabled MUST start the

@@ -120,12 +120,22 @@ The gate notices the merge on its next run and calls
 
 - **D3. The compare API replaces `dependency-review-action`; the
   floor is unchanged.** The incumbent runs
-  `actions/dependency-review-action` at
-  bbc44d14a204704ccc493733616cd1e93a0321ec with only `base-ref`,
-  `head-ref` and `comment-summary-in-pr` set. At that SHA
-  `fail-on-severity` defaults to `low` (`src/schemas.ts`:
-  `SeveritySchema ... .default('low')`), so it fails on any
-  vulnerability. The replacement calls
+  `actions/dependency-review-action` v5.0.1 (the tag resolves to
+  bbc44d14a204704ccc493733616cd1e93a0321ec) with only `base-ref`,
+  `head-ref` and `comment-summary-in-pr` set. Its effective
+  `fail-on-severity`, derived at that SHA on 2026-12-12:
+  - `action.yml` declares the input `required: false` with no
+    `default:`, so the runner passes an empty value;
+  - `src/config.ts` reads it with `getOptionalInput`, which returns
+    `undefined` for an empty value;
+  - `src/schemas.ts` parses it with `SeveritySchema`, which is
+    `z.enum(SEVERITIES).default('low')`;
+  - the README's input table gives the default as `low`.
+
+  So the incumbent fails on any vulnerability. Four review-stream
+  learnings recorded it as high and critical only; they are marked
+  superseded by `gatekeeping-20261212T163000-jay-flowers`, which
+  records this derivation. The replacement calls
   `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`
   — the API the action itself calls, which works for any repository
   the token can read — and blocks any added dependency with a
@@ -181,9 +191,11 @@ The gate notices the merge on its next run and calls
   event-driven in-repo gate reaches each enable first, and a PR whose
   required checks have passed merges at once, as
   `github-actions[bot]`, before the hourly central gate can take it
-  over. Removing the caller first fails closed: the repo is briefly
-  ungated, and a merge waits at most one hourly cycle. D5 then picks
-  up anything the old gate had already switched on.
+  over. Removing the caller first fails closed for PRs without
+  auto-merge: they wait until the repo joins the matrix (task 4.2)
+  and the next hourly run. PRs the old gate already switched on are
+  not covered in that window (Risks); the central gate's first pass
+  takes them over (D5).
 
 - **D7. The token reaches `gh` only through `GH_TOKEN`.** A freshly
   minted installation token isn't a registered secret.
@@ -227,6 +239,13 @@ The gate notices the merge on its next run and calls
   gate; stopping the bot then needs access to the org variable or to
   dependency-ops. Reading the target's variable would need a new App
   permission; that is a separate decision.
+- **Auto-merge the old gate switched on stays live between 4.1 and
+  the central gate's first pass.** A PR whose checks pass in that
+  window merges as `github-actions[bot]` with no push workflows, and
+  no breaker reaches it, since no gate runs for the repo. Keep the
+  window short — join the matrix (4.2) right after removing the
+  caller (4.1) — and check the repo's open Dependabot PRs for
+  auto-merge first; a person can turn any of it off by hand.
 - **Adopting `github-actions[bot]` also takes over auto-merge that a
   person switched on through some other `GITHUB_TOKEN` workflow.** The
   two are indistinguishable by login. The gate only takes over
