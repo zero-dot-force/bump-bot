@@ -1,41 +1,135 @@
+Requirement numbering: this change allocates MG-FR-001 to MG-FR-006
+for the `merge-gate` capability. MG-FR-007 onward is reserved for
+later merge-gate changes. The `reviewer` capability's requirements
+live in its own deltas (`openspec/changes/reviewer-*/specs/reviewer/`,
+and `openspec/specs/reviewer/` once archived).
+
 ## ADDED Requirements
 
 ### Requirement: The gate runs on any repository with the token it is given
 
-The gate MUST take the target repository and the token from its inputs, and MUST use that token for every read and for turning auto-merge on and off. Turning auto-merge off MUST key on the login the token authenticates as: the gate turns off the auto-merge enabled by that identity, and leaves alone the auto-merge enabled by anyone else.
+MG-FR-001. The gate MUST take the target repository and the token from
+its inputs, and MUST use that token for every read and for turning
+auto-merge on and off.
 
 #### Scenario: Gating another repository
-- **GIVEN** a token for repository R and a Dependabot PR in R that meets every condition
+- **GIVEN** a token for repository R, and a Dependabot PR in R that
+  meets every condition with auto-merge off
 - **WHEN** the gate runs from another repository with that token
-- **THEN** auto-merge is on for the PR, enabled by the token's identity
+- **THEN** auto-merge is on for the PR, enabled by the token's
+  identity
 
-#### Scenario: Dependency review of another repository
-- **GIVEN** a Dependabot PR in repository R that adds a dependency with a known vulnerability of any severity — low, moderate, high or critical
-- **WHEN** the gate runs from another repository
-- **THEN** auto-merge stays off, and the log names the vulnerable dependency
+### Requirement: The gate's claims on auto-merge follow its own login
 
-#### Scenario: A dependency review that cannot complete
-- **GIVEN** a Dependabot PR in repository R that meets every other condition, and a dependency review that cannot complete — the graph is disabled, the compare call fails (rate limit, 5xx, 403), or the response is malformed
-- **WHEN** the gate runs from another repository
-- **THEN** auto-merge stays off, and the log names the error
+MG-FR-002. The gate MUST take its token's login as a required input,
+and MUST NOT run when it is empty. Turning auto-merge off — when a
+condition stops holding, including the breaker — MUST apply to
+auto-merge enabled by that login, and MUST NOT apply to auto-merge
+enabled by any login the gate neither is nor adopts (MG-FR-003).
+After enabling auto-merge, the gate MUST read the enabler back; if it
+is not the gate's login or cannot be read, the gate MUST turn
+auto-merge off and fail the run.
 
 #### Scenario: Turning off auto-merge the gate enabled
-
-- **GIVEN** a PR in repository R with auto-merge on, enabled by the acting token's identity, and a condition that has stopped holding
-- **WHEN** the gate runs again from another repository with that token
+- **GIVEN** a PR in repository R with auto-merge on, enabled by the
+  gate's login, and a condition that has stopped holding
+- **WHEN** the gate runs again
 - **THEN** auto-merge is off for the PR
 
 #### Scenario: Leaving alone auto-merge someone else enabled
-
-- **GIVEN** a PR in repository R with auto-merge on, enabled by an identity other than the acting token's
-- **WHEN** the gate runs from another repository and a condition has stopped holding
+- **GIVEN** a PR in repository R with auto-merge on, enabled by a
+  login that is neither the gate's nor adopted
+- **WHEN** the gate runs and a condition has stopped holding
 - **THEN** auto-merge stays on, and the log names the actual enabler
+
+#### Scenario: The enabler read back is not the gate
+- **GIVEN** a PR that meets every condition, and a gate whose login
+  input differs from the identity its token acts as
+- **WHEN** the gate enables auto-merge and reads the enabler back
+- **THEN** auto-merge is off, the run fails, and the log names both
+  logins
+
+#### Scenario: No login given
+- **GIVEN** an empty gate login
+- **WHEN** the gate runs
+- **THEN** it fails before reading or changing any PR
+
+### Requirement: The gate takes over auto-merge its predecessors enabled
+
+MG-FR-003. The gate MUST treat auto-merge enabled by a login in its
+adopt list as its own: when a condition stops holding it MUST turn
+that auto-merge off, and when every condition holds it MUST turn it
+off and back on as its own login.
+
+#### Scenario: Taking over a qualifying PR
+- **GIVEN** a Dependabot PR that meets every condition, with
+  auto-merge on, enabled by a login in the adopt list
+- **WHEN** the gate runs
+- **THEN** auto-merge is on for the PR, enabled by the gate's login
+
+#### Scenario: Turning off an adopted auto-merge
+- **GIVEN** a Dependabot PR with auto-merge on, enabled by a login in
+  the adopt list, and the breaker on
+- **WHEN** the gate runs
+- **THEN** auto-merge is off for the PR
+
+### Requirement: The dependency review blocks known vulnerabilities and fails closed
+
+MG-FR-004. Whichever token the gate runs with — `GITHUB_TOKEN` in the
+repository or an App token from another — the gate MUST keep
+auto-merge off for a PR that adds a dependency with a known
+vulnerability of any severity, and for a PR whose dependency review
+cannot complete.
+
+#### Scenario: A vulnerable added dependency
+- **GIVEN** a Dependabot PR in repository R that adds a dependency
+  with a known vulnerability of any severity — low, moderate, high or
+  critical
+- **WHEN** the gate runs
+- **THEN** auto-merge stays off, and the log names the vulnerable
+  dependency
+
+#### Scenario: A vulnerability only in a removed dependency
+- **GIVEN** a Dependabot PR that meets every condition and removes a
+  dependency with a known vulnerability, adding none
+- **WHEN** the gate runs
+- **THEN** the dependency review passes
+
+#### Scenario: A dependency review that cannot complete
+- **GIVEN** a Dependabot PR in repository R that meets every other
+  condition, and a dependency review that cannot complete — the graph
+  is disabled, the compare call fails (rate limit, 5xx, 403), or the
+  response is malformed
+- **WHEN** the gate runs
+- **THEN** auto-merge stays off, and the log names the error
 
 ### Requirement: A merge the gate enables with an App token starts push workflows
 
-When the gate runs with a GitHub App installation token, the push to the base branch from a merge it enabled MUST start the workflows that run on that push.
+MG-FR-005. When the gate runs with a GitHub App installation token,
+the push to the base branch from a merge it enabled MUST start the
+workflows that run on that push.
 
 #### Scenario: A gated merge on a repo with push CI
-- **GIVEN** a repository whose main runs CI on push, gated with an App token
-- **WHEN** a gated Dependabot PR auto-merges
+- **GIVEN** a repository whose main runs CI on push, gated with an App
+  token
+- **WHEN** a Dependabot PR whose auto-merge the App enabled merges
 - **THEN** CI runs on the merge commit
+
+### Requirement: The token stays out of command lines and logs
+
+MG-FR-006. The gate MUST pass its token to `gh` only through the
+`GH_TOKEN` environment variable, and MUST NOT write it into a command
+line, a log line or a URL.
+
+#### Scenario: A gate run's log
+- **GIVEN** a gate run with any token
+- **WHEN** it gates a PR
+- **THEN** the token appears in no command's arguments and no log line
+
+## MODIFIED Requirements
+
+None.
+
+## REMOVED Requirements
+
+None.

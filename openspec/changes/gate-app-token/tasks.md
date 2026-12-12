@@ -2,26 +2,75 @@
 
 ## 1. Verify
 
-- [x] 1.1 The user picks a probe repo owner, and creates it or approves its creation. (jflowers/automerge-probe, public)
-- [x] 1.2 The probe: a `GITHUB_TOKEN`-enabled auto-merge. Record whether a `push: main` workflow ran on the merge commit. (No: merged as `github-actions[bot]`, no run on 281cb8d.)
-- [x] 1.3 The control: the same with a user token. (Ran on 2280561.) An App token is confirmed by 4.3.
-- [x] 1.4 If 1.2's push workflow ran, replace this change with a README note and stop. (It didn't; go on.)
-- [ ] 1.5 Delete jflowers/automerge-probe.
+- [x] 1.1 The user picks a probe repo owner, and creates it or
+  approves its creation. (jflowers/automerge-probe, public)
+- [x] 1.2 The probe: a `GITHUB_TOKEN`-enabled auto-merge. Record
+  whether a `push: main` workflow ran on the merge commit. (No: merged
+  as `github-actions[bot]`, no run on 281cb8d.)
+- [x] 1.3 The control: the same with a user token. (Ran on 2280561.)
+  An App token is confirmed by 4.3.
+- [x] 1.4 If 1.2's push workflow ran, replace this change with a
+  README note and stop. (It didn't; go on.)
 
 ## 2. Gate action
 
-- [ ] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection, facts, repo checks and apply steps, with `repository` and `github-token` inputs.
-- [ ] 2.2 Dependency review through the dependency graph compare API.
-- [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with `GITHUB_TOKEN`, with the same inputs and triggers.
-- [ ] 2.4 `scripts/test-merge-gate.sh`: cover the scripts, including a vulnerable added dependency, a moderate-severity advisory (the declared floor blocks every severity), an API-error fixture — graph disabled, rate limit, 5xx, 403, malformed response: auto-merge stays off and the log names the error — another repository, and the disable path — auto-merge the acting identity enabled turns off when a condition stops holding, and auto-merge someone else enabled stays untouched.
+- [ ] 2.1 `gate/action.yml` and `gate/scripts/`: the gate's selection,
+  facts, repo checks and apply steps, with `repository`,
+  `github-token`, `gate-login` (required) and `adopt` inputs. Apply
+  keys every turn-off on `gate-login` (MG-FR-002), takes over adopted
+  logins' auto-merge (MG-FR-003), and reads the enabler back after
+  enabling, failing closed (design, D4). The token reaches `gh` only
+  as `GH_TOKEN` (MG-FR-006). `scripts/test-review.sh`'s drift check
+  reads its parse lines from `gate/scripts/facts.sh`.
+- [ ] 2.2 Dependency review through the dependency graph compare API:
+  any added dependency with a known vulnerability blocks; a review
+  that cannot complete fails closed (MG-FR-004).
+- [ ] 2.3 `merge-gate.yml`: a wrapper that runs `gate/` with
+  `GITHUB_TOKEN`, `gate-login: github-actions[bot]` and no `adopt`,
+  mapping its snake_case inputs onto the action's; callers keep their
+  triggers. Retire `scripts/test-merge-gate.sh`.
+- [ ] 2.4 `scripts/test-gate.sh`: cover the scripts against recorded
+  API responses — a vulnerable added dependency at low, moderate and
+  high severity, a vulnerability only in a removed dependency, a
+  review that cannot complete (graph disabled, rate limit, 5xx, 403,
+  malformed response), another repository, the gate's own auto-merge
+  turned off, someone else's left alone, an adopted one taken over and
+  turned off, a read-back mismatch, an empty `gate-login`, and no
+  script echoing the token, passing it as an argument or running with
+  `set -x`.
 
 ## 3. Docs
 
-- [ ] 3.1 README: the two ways to run the gate, the push-workflow gap with `GITHUB_TOKEN`, the App permissions for the central gate, where the breaker variable must be set, the severities the dependency review blocks (every severity — design, Decisions), and a warning that running both gates on one repo silently negates the App path: the in-repo `GITHUB_TOKEN` enable wins, and its merges start no push workflows.
-- [ ] 3.2 Open the cross-repo documentation tracker in unbound-force/website before the implementing PR merges, house title: "docs: bump-bot merge gate — central App-token gate, push-workflow gap on GITHUB_TOKEN, breaker relocation (gate-app-token)".
+- [ ] 3.1 README: the two ways to run the gate; the push-workflow gap
+  and the undeleted head branch with `GITHUB_TOKEN`; why an App key
+  doesn't belong in a target repo's secrets (design, option B); the
+  App permissions for the central gate; `gate-login` and `adopt`; the
+  dependency graph as a prerequisite and the severities it blocks
+  (every one); where the breaker variable must be set; and a warning
+  that running both gates on one repo lets the in-repo gate merge as
+  `github-actions[bot]` first.
+- [ ] 3.2 Keep unbound-force/website#660 (docs), #661 (blog) and #662
+  (tutorial) current with what this change ships, and link the
+  implementing PRs from #660 before they merge.
 
 ## 4. Rollout
 
-- [ ] 4.1 Remove the in-repo caller per repo *before* that repo joins the central matrix: for bump-bot, remove `bump-bot.yml`. The gate-less interim fails closed — a gated merge waits at most one hourly cycle.
-- [ ] 4.2 unbound-force/dependency-ops: a gate job running `gate/` with the App token, hourly, adding a repo to its matrix only after that repo's in-repo caller is gone (4.1). The job references `gate/` by its full 40-character commit SHA, verified against the upstream tag at authoring time — a mutable ref would let any merge to bump-bot's main redirect the privileged job's code.
-- [ ] 4.3 The first gated merge on bump-bot starts `ci.yml` on main. If it doesn't, restore the in-repo caller (4.1 reversed) and fall back to design option D: document the gap.
+- [ ] 4.1 Per repo, before it joins the central matrix: check the
+  breaker its maintainers rely on is set where dependency-ops reads it
+  (org level or dependency-ops), then remove the in-repo caller — for
+  bump-bot, `bump-bot.yml`. The gate-less interim fails closed: a
+  gated merge waits at most one hourly cycle.
+- [ ] 4.2 unbound-force/dependency-ops: a gate job running `gate/`
+  with the App token hourly, `gate-login` from the token step's
+  `app-slug` output plus `[bot]`, `adopt: github-actions[bot]`, adding
+  a repo to its matrix only after 4.1. The job references `gate/` by
+  its full 40-character commit SHA, verified against bump-bot at
+  authoring time.
+- [ ] 4.3 The first Dependabot PR on bump-bot whose auto-merge the App
+  enabled (its enabler reads `uf-bump-bot[bot]`) merges and starts
+  `ci.yml` on main. If it doesn't, iterate in the probe repo with an
+  App token; if the App path can't work, restore the in-repo caller
+  and fall back to design option D.
+- [ ] 4.4 After 4.3 passes, delete jflowers/automerge-probe (the
+  user's call: it is a permanent deletion). No token was minted for
+  the probe, so there is nothing to revoke.
