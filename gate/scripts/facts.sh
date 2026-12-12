@@ -4,7 +4,11 @@
 # base_sha, base_ref, url, auto_by, want (on/off) and why.
 # Env: REPO, PR, REVIEWER, COOLDOWNS, BREAKER, GH_TOKEN; NOW (epoch) in tests.
 set -euo pipefail
-out() { echo "$1=$2" >>"$OUT"; }
+# What GitHub returns is data (MG-FR-007): oneline turns control
+# characters, line breaks included, into spaces, so a value can neither
+# add a key=value line to $OUT nor start a workflow command in the log.
+oneline() { printf '%s' "$1" | tr '\000-\037\177' ' '; }
+out() { echo "$1=$(oneline "$2")" >>"$OUT"; }
 skip() { out skip true; echo "#$PR: $1; not touching it"; exit 0; }
 [ -n "$REVIEWER" ] || { echo "::error::reviewer is empty"; exit 1; }
 for kv in $COOLDOWNS; do
@@ -82,7 +86,7 @@ fi
 # 5. The circuit breaker.
 [ "$BREAKER" = off ] || no+=("circuit breaker is '$BREAKER'")
 
-echo "#$PR: ${names:-?} ($type${eco:+, $eco})"
+echo "#$PR: $(oneline "${names:-?}") ($type${eco:+, $(oneline "$eco")})"
 if [ "${#no[@]}" -eq 0 ]; then
   out want on
   echo "every gate condition holds"

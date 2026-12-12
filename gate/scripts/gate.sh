@@ -10,6 +10,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 for v in REPO REVIEWER SELF METHOD; do
   [ -n "${!v:-}" ] || { echo "::error::$v is empty"; exit 1; }
 done
+# These may be empty (no cooldowns: nothing merges; an empty breaker is
+# on), but not unset, or facts.sh dies on an unbound variable.
+for v in COOLDOWNS BREAKER; do
+  [ -n "${!v+set}" ] || { echo "::error::$v is not set"; exit 1; }
+done
 case ${DEPENDENCY_REVIEW:-true} in true | false) ;; *)
   echo "::error::dependency-review must be true or false, not '$DEPENDENCY_REVIEW'"; exit 1 ;;
 esac

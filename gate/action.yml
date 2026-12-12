@@ -88,7 +88,8 @@ runs:
           arm64) digest=03061b2a50c7a498de2bbb92d7cb078ce433011f085a4994117c2726be4106ea ;;
         esac
         curl -fsSL -o "$RUNNER_TEMP/yq" "https://github.com/mikefarah/yq/releases/download/v4.53.2/yq_linux_$arch"
-        printf '%s  %s\n' "$digest" "$RUNNER_TEMP/yq" | sha256sum -c -
+        printf '%s  %s\n' "$digest" "$RUNNER_TEMP/yq" | sha256sum -c - ||
+          { echo "::error::the downloaded yq ($arch) failed its pinned sha256 check; not installing it"; exit 1; }
         mkdir -p "$RUNNER_TEMP/gate-bin"
         install -m 0755 "$RUNNER_TEMP/yq" "$RUNNER_TEMP/gate-bin/yq"
         echo "$RUNNER_TEMP/gate-bin" >> "$GITHUB_PATH"

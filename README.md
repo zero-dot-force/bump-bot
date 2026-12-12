@@ -99,7 +99,7 @@ It takes the workflow's inputs, kebab-cased (`cooldowns`, `breaker`, `merge-meth
 | `adopt` | empty | Logins whose auto-merge the gate takes over as its own, e.g. `github-actions[bot]` when this gate replaces a repo's in-repo gate. It turns their auto-merge off when a condition stops holding (the breaker too), and while every condition holds turns it off and back on as `gate-login`, so the merge starts push workflows. |
 | `pr` | empty | Gate only this PR number. |
 
-Dependency review uses the dependency graph's compare API, so it works on any repo the token can read, and the dependency graph must be on there. Like the workflow, it blocks any added dependency with a known vulnerability of any severity, and blocks the PR if the graph doesn't answer.
+Dependency review uses the dependency graph's compare API, so it works on any repo the token can read, and the dependency graph must be on there. It applies the same policy as the workflow's `actions/dependency-review-action` with its defaults: it blocks any added runtime dependency (one with no scope counts as runtime) with a known vulnerability of any severity, including an update to a version that is still vulnerable, and blocks the PR if the graph doesn't answer. Development-scope dependencies don't block, under either.
 
 Run only one gate per repo. Remove a repo's in-repo caller before the central gate starts gating it: while both run, the in-repo gate turns auto-merge on first and the PR merges as `github-actions[bot]`. Set `adopt: github-actions[bot]` so the central gate takes over whatever the old one left on.
 
@@ -109,7 +109,9 @@ Keep the App's key in the gating repo only. Don't store it, or a token minted fr
 
 ### The circuit breaker
 
-The breaker is an Actions variable, `BUMP_BOT_BREAKER`, set on the org or the repo. Unset or `off`, merges go ahead. Anything else (the responder sets it to the incident's URL) stops them everywhere the variable reaches, and the next gate run turns off any auto-merge it had turned on.
+The breaker is an Actions variable, `BUMP_BOT_BREAKER`, read by the repo the gate runs in: set it on the org, or on that repo. For the workflow that is the gated repo itself; for the central gate it is the gating repo, and a variable on a target repo no longer stops it (see [Run it with an App token](#run-it-with-an-app-token)). Unset or `off`, merges go ahead. Anything else (the responder sets it to the incident's URL) stops them everywhere the variable reaches, and the next gate run turns off any auto-merge it had turned on.
+
+The breaker only works while the gate runs. Auto-merge is state on the PR: if the gate is down, PRs it already switched on still merge when their checks pass, and nothing turns them off. Until the gate is back, turn them off by hand with `gh pr merge --disable-auto <url>`.
 
 ## Reviewer
 

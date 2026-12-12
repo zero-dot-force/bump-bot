@@ -7,8 +7,13 @@ case $METHOD in
   rebase | squash | merge) ;;
   *) echo "::error::merge_method must be rebase, squash or merge, not '$METHOD'"; exit 1 ;;
 esac
+case $METHOD in # the field names don't follow one pattern
+  rebase) field=allow_rebase_merge ;;
+  squash) field=allow_squash_merge ;;
+  merge) field=allow_merge_commit ;;
+esac
 missing=()
-settings=$(gh api "repos/$REPO" --jq "[.allow_auto_merge, .allow_${METHOD}_merge] | @tsv")
+settings=$(gh api "repos/$REPO" --jq "[.allow_auto_merge, .$field] | @tsv")
 read -r auto allowed <<<"$settings"
 [ "$auto" = true ] || missing+=("auto-merge is off for $REPO")
 [ "$allowed" = true ] || missing+=("$METHOD merges are off for $REPO")

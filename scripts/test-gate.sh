@@ -50,7 +50,8 @@ done
 f=$FAKE_API/$(echo "$path" | tr '/?&=' '____').json
 [ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
 # A fixture whose first line is "#FAIL <message>" is an API error.
-if head -n1 "$f" | grep -q '^#FAIL '; then sed -n '1s/^#FAIL //p' "$f" >&2; exit 1; fi
+# printf %b, so a fixture can put a line break (\n) in the error.
+if head -n1 "$f" | grep -q '^#FAIL '; then printf '%b\n' "$(sed -n '1s/^#FAIL //p' "$f")" >&2; exit 1; fi
 jq -r "$jq_expr" "$f"
 EOF
 chmod +x "$t/bin/gh"
@@ -189,9 +190,26 @@ check off "no review.*circuit breaker" "every reason is reported" "patch=3 minor
 
 if facts "minor=seven" >/dev/null; then fail "facts: rejects bad cooldowns"; else ok "facts: rejects bad cooldowns"; fi
 
+# Values from GitHub are data (MG-FR-007): a line break can't add a fact or
+# start a workflow command, and nothing in them runs.
+happy
+jq --arg u $'https://github.com/o/r/pull/7\nwant=on' '.html_url = $u' "$t/api/repos_o_r_pulls_7.json" | api repos/o/r/pulls/7
+check off "circuit breaker" "a line break in a PR field can't add a fact" "patch=3 minor=7" on
+if [ "$(grep -c '^want=' "$t/o")" = 1 ] && grep -q '^url=https://github.com/o/r/pull/7 want=on$' "$t/o"; then
+  ok "facts: a recorded value stays on one line"; else fail "facts: a recorded value stays on one line"; fi
+happy
+# shellcheck disable=SC2016 # the $(...) and backticks are the payload
+jq --arg m "$(printf 'bump\n\n---\nupdated-dependencies:\n- dependency-name: "x$(touch %s/pwned)`touch %s/pwned`\\n::warning::injected"\n  update-type: version-update:semver-minor\n...\n' "$t" "$t")" \
+  '.[0].commit.message = $m' "$t/api/repos_o_r_pulls_7_commits_per_page_100.json" | api "repos/o/r/pulls/7/commits?per_page=100"
+check on - "a dependency name built to inject is only data"
+if [ ! -e "$t/pwned" ] && grep -qF ' ::warning::injected (minor, ' "$t/out"; then
+  ok "facts: the injected name runs nothing and stays on one log line"; else fail "facts: the injected name runs nothing and stays on one log line"; fi
+
 # --- repo -------------------------------------------------------------------
 repo() { REPO=o/r BASE=main METHOD=${1:-rebase} bash "$scripts/repo.sh" >"$t/out" 2>&1; }
-settings() { echo "{\"allow_auto_merge\": $1, \"allow_rebase_merge\": $2, \"allow_squash_merge\": true}" | api repos/o/r; }
+settings() { # <auto-merge> <rebase> [merge commits]
+  echo "{\"allow_auto_merge\": $1, \"allow_rebase_merge\": $2, \"allow_squash_merge\": true, \"allow_merge_commit\": ${3:-false}}" | api repos/o/r
+}
 ruleset_checks() {
   jq -n --argjson n "$1" '[{type: "deletion"}] + if $n > 0 then [{type: "required_status_checks",
     parameters: {required_status_checks: [range($n) | {context: "c\(.)"}]}}] else [] end' | api repos/o/r/rules/branches/main
@@ -211,12 +229,18 @@ if ! repo && grep -q "auto-merge is off" "$t/out"; then ok "repo: auto-merge off
 settings true false
 if ! repo && grep -q "rebase merges are off" "$t/out"; then ok "repo: rebase off fails"; else fail "repo: rebase off fails"; fi
 if repo squash; then ok "repo: squash allowed when rebase is off"; else fail "repo: squash allowed when rebase is off"; fi
+settings true false true
+if repo merge; then ok "repo: merge allowed when merge commits are on"; else fail "repo: merge allowed when merge commits are on"; fi
+settings true true false
+if ! repo merge && grep -q "merge merges are off" "$t/out"; then ok "repo: merge fails when merge commits are off"; else fail "repo: merge fails when merge commits are off"; fi
 if ! repo fastforward && grep -q "merge_method must be" "$t/out"; then ok "repo: a bad method fails"; else fail "repo: a bad method fails"; fi
 
 # --- dependency review --------------------------------------------------------
-# changes <change_type:name:severity>... (severity 0 = none, 1 = high)
+# changes <change_type:name:severity[:scope]>... (severity 0 = none, 1 = high;
+# no scope leaves the field out, as GitHub Enterprise Server does)
 changes() {
-  jq -n '[$ARGS.positional[] | split(":") | {change_type: .[0], name: .[1], version: "1.0.0", ecosystem: "gomod",
+  jq -n '[$ARGS.positional[] | split(":") | {change_type: .[0], name: .[1], version: "1.0.0", ecosystem: "gomod"}
+    + (if .[3] then {scope: .[3]} else {} end) + {
     vulnerabilities: (if .[2] == "0" then [] else
       [{severity: (if .[2] == "1" then "high" else .[2] end), advisory_ghsa_id: "GHSA-xxxx", advisory_summary: "bad"}] end)}]' \
     --args "$@" | api "repos/o/r/dependency-graph/compare/cccc...$HEAD"
@@ -232,6 +256,19 @@ for sev in low moderate critical; do
   changes added:x/net:$sev
   if ! dr && grep -q "x/net@1.0.0 (gomod): $sev GHSA-xxxx" "$t/out"; then ok "depreview: a $sev advisory blocks"; else fail "depreview: a $sev advisory blocks"; fi
 done
+changes added:x/net:moderate:development
+if dr; then ok "depreview: a development-scope advisory passes"; else fail "depreview: a development-scope advisory passes"; fi
+changes added:x/net:moderate:runtime
+if ! dr; then ok "depreview: a runtime-scope advisory blocks"; else fail "depreview: a runtime-scope advisory blocks"; fi
+changes removed:x/net:high:runtime added:x/net:high:runtime
+if ! dr && grep -q "x/net@1.0.0 (gomod): high" "$t/out"; then ok "depreview: an update to a still-vulnerable version blocks"; else fail "depreview: an update to a still-vulnerable version blocks"; fi
+# shellcheck disable=SC2016 # the $(...) and backticks are the payload
+jq -n --arg n "$(printf 'x$(touch %s/pwned)`touch %s/pwned`\n::warning::injected' "$t" "$t")" \
+  '[{change_type: "added", name: $n, version: "1", ecosystem: "gomod", scope: "runtime",
+    vulnerabilities: [{severity: "low", advisory_ghsa_id: "GHSA-y", advisory_summary: "s\n::error::x"}]}]' |
+  api "repos/o/r/dependency-graph/compare/cccc...$HEAD"
+if ! dr && [ ! -e "$t/pwned" ] && grep -qF ' ::warning::injected@1 (gomod): low GHSA-y s ::error::x' "$t/out"; then
+  ok "depreview: an injected name runs nothing and stays on one log line"; else fail "depreview: an injected name runs nothing and stays on one log line"; fi
 cmp=$t/api/repos_o_r_dependency-graph_compare_cccc...$HEAD.json
 rm -f "$cmp"
 if ! dr && grep -q "didn't answer.*HTTP 404" "$t/out"; then ok "depreview: no dependency graph fails closed, error named"; else fail "depreview: no dependency graph fails closed, error named"; fi
@@ -239,6 +276,9 @@ for err in "HTTP 403: Resource not accessible by integration" "HTTP 429: API rat
   echo "#FAIL $err" >"$cmp"
   if ! dr && grep -qF "$err" "$t/out"; then ok "depreview: '${err%%:*}' fails closed, error named"; else fail "depreview: '${err%%:*}' fails closed, error named"; fi
 done
+printf '%s\n' '#FAIL HTTP 500: oops\n::warning::injected' >"$cmp"
+if ! dr && ! grep -q '^::warning::' "$t/out" && grep -qF 'HTTP 500: oops ::warning::injected' "$t/out"; then
+  ok "depreview: an API error stays on one log line"; else fail "depreview: an API error stays on one log line"; fi
 for body in '{"message": "Not Found"}' '["x", "y"]'; do
   echo "$body" >"$cmp"
   if ! dr && grep -q "didn't parse" "$t/out"; then ok "depreview: malformed answer $body fails closed"; else fail "depreview: malformed answer $body fails closed"; fi
@@ -326,9 +366,11 @@ if BREAKER=on ADOPT="github-actions[bot]" gate && [ "$(calls)" = "$off" ]; then
 happy
 if REPO=o/r REVIEWER=x SELF="" METHOD=rebase bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "SELF is empty" "$t/out"; then
   fail "gate: refuses an empty gate login"; else ok "gate: refuses an empty gate login"; fi
+if REPO=o/r REVIEWER=x SELF=y METHOD=rebase BREAKER=off bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "COOLDOWNS is not set" "$t/out"; then
+  fail "gate: names an unset COOLDOWNS"; else ok "gate: names an unset COOLDOWNS"; fi
 mkdir -p "$t/noyq" # PATH with gh, jq, bash and dirname, but no yq
 for exe in gh jq bash dirname; do ln -s "$(command -v "$exe")" "$t/noyq/$exe"; done
-if PATH="$t/noyq" REPO=o/r REVIEWER=x SELF=y METHOD=rebase DEPENDENCY_REVIEW=true bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "yq is required" "$t/out"; then
+if PATH="$t/noyq" REPO=o/r REVIEWER=x SELF=y METHOD=rebase COOLDOWNS='' BREAKER=off DEPENDENCY_REVIEW=true bash "$scripts/gate.sh" >"$t/out" 2>&1 || ! grep -q "yq is required" "$t/out"; then
   fail "gate: fails loudly when yq is missing"; else ok "gate: fails loudly when yq is missing"; fi
 
 if [ "$fails" -gt 0 ]; then
