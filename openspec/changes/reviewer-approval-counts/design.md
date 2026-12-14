@@ -78,4 +78,4 @@ The docs offer no rule that exempts pull requests by author. "Required reviewers
 - **A stolen key can push to non-protected branches.**
   - That includes Dependabot branches, but `require_last_push_approval` stops the App approving its own push.
   - Main stays protected. A pushed branch still needs an approval and the required checks.
-- **A wrong approval now merges unattended.** The merge gate's 14-day cooldown for `github_actions`, its vulnerability check, required checks and `BUMP_BOT_BREAKER` still apply.
+- **A wrong approval now merges unattended.** The merge gate's cooldown, its vulnerability check, required checks and `BUMP_BOT_BREAKER` still apply. The cooldown is 14 days for `github_actions`, but for other ecosystems it follows the update type: 3 days for a patch, 7 for a minor and 14 for a major, so a wrong approval of a Go patch has 3 days to be caught (#62).
