@@ -59,8 +59,8 @@ MUST turn auto-merge off and fail the run.
 - **THEN** auto-merge stays on as that login's, and the log names it
 
 #### Scenario: The enabler read back is not the gate
-- **GIVEN** a PR that meets every condition, and a gate whose login
-  input differs from the identity its token acts as
+- **GIVEN** a PR that meets every condition with auto-merge off, and
+  a gate whose login input differs from the identity its token acts as
 - **WHEN** the gate enables auto-merge and reads the enabler back
 - **THEN** auto-merge is off, the run fails, and the log names both
   logins

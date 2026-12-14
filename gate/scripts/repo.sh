@@ -17,9 +17,11 @@ oneline() { printf '%s' "$1" | tr '\000-\037\177' ' '; }
 # read_api <what> <path> <jq>: prints the answer, or names what couldn't be
 # read and why, so an unreadable setting isn't mistaken for an absent one.
 read_api() {
-  local out
-  if out=$(gh api "$2" --jq "$3" 2>&1); then printf '%s\n' "$out"; return; fi
-  echo "::error::couldn't read $1 for $REPO: $(oneline "$out")" >&2
+  local out err
+  err=$(mktemp)
+  if out=$(gh api "$2" --jq "$3" 2>"$err"); then rm -f "$err"; printf '%s\n' "$out"; return; fi
+  echo "::error::couldn't read $1 for $REPO: $(oneline "$(cat "$err")")" >&2
+  rm -f "$err"
   return 1
 }
 missing=()

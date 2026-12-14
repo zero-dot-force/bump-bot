@@ -68,7 +68,9 @@ EOF
 chmod +x "$t/bin/gh"
 export PATH=$t/bin:$PATH FAKE_API=$t/api
 
-api() { cat >"$t/api/$(echo "$1" | tr '/?&=' '____').json"; }
+# Writes stdin to the fixture for <path>. Through a temp file, so a fixture
+# piped back into itself (jq ... "$f" | api ...) is read before it's replaced.
+api() { local f; f=$t/api/$(echo "$1" | tr '/?&=' '____').json; cat >"$f.new" && mv "$f.new" "$f"; }
 calls() { cat "$t/api/calls" 2>/dev/null || true; }
 
 # --- fixtures ---------------------------------------------------------------
@@ -252,6 +254,12 @@ if repo merge; then ok "repo: merge allowed when merge commits are on"; else fai
 settings true true false
 if ! repo merge && grep -q "merge merges are off" "$t/out"; then ok "repo: merge fails when merge commits are off"; else fail "repo: merge fails when merge commits are off"; fi
 if ! repo fastforward && grep -q "merge_method must be" "$t/out"; then ok "repo: a bad method fails"; else fail "repo: a bad method fails"; fi
+# gh writing to stderr on success (a warning, say) doesn't change the value.
+mkdir -p "$t/noisy"
+printf '#!/usr/bin/env bash\necho "warning: something" >&2\nexec "%s" "$@"\n' "$t/bin/gh" >"$t/noisy/gh"; chmod +x "$t/noisy/gh"
+settings true true; ruleset_checks 1; classic_checks 0
+if PATH="$t/noisy:$PATH" repo && grep -q "requires 1 check" "$t/out"; then
+  ok "repo: gh's stderr on success doesn't change what's read"; else fail "repo: gh's stderr on success doesn't change what's read"; fi
 # An unreadable endpoint is named as unreadable, not taken for "no checks".
 settings true true; classic_checks 0
 echo '#FAIL Resource not accessible by integration (HTTP 403)' | api repos/o/r/rules/branches/main
@@ -342,6 +350,8 @@ check_apply "$(apply on "")" "gh pr merge --auto --rebase --match-head-commit $H
 check_apply "$(apply on "github-actions[bot]")" "" "leaves auto-merge that's already on"
 check_apply "$(apply off "github-actions[bot]")" "gh pr merge --disable-auto https://github.com/o/r/pull/7" "turns its own auto-merge off"
 check_apply "$(apply off "someone")" "" "leaves a person's auto-merge alone"
+check_apply "$(apply on "someone" success success "app[bot]")" "" "leaves someone else's auto-merge on a ready PR"
+grep -q "already on (by someone); leaving it" "$t/out" || fail "apply: names whose auto-merge it leaves on a ready PR"
 check_apply "$(apply off "")" "" "nothing to do when off and off"
 check_apply "$(apply on "" success failure)" "" "a failed dependency review keeps it off"
 check_apply "$(apply on "github-actions[bot]" failure)" "gh pr merge --disable-auto https://github.com/o/r/pull/7" "a failed repo check turns it off"
