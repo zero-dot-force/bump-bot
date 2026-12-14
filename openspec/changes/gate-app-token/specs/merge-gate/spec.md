@@ -51,6 +51,13 @@ MUST turn auto-merge off and fail the run.
 - **WHEN** the gate runs and a condition has stopped holding
 - **THEN** auto-merge stays on, and the log names the actual enabler
 
+#### Scenario: Leaving alone someone else's auto-merge on a ready PR
+- **GIVEN** a Dependabot PR that meets every condition, with
+  auto-merge on, enabled by a login that is neither the gate's nor
+  adopted
+- **WHEN** the gate runs
+- **THEN** auto-merge stays on as that login's, and the log names it
+
 #### Scenario: The enabler read back is not the gate
 - **GIVEN** a PR that meets every condition, and a gate whose login
   input differs from the identity its token acts as

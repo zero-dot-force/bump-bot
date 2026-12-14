@@ -73,8 +73,13 @@ enable() {
     echo "auto-merge on for $HEAD_SHA"
   else
     [ "$merged" != unreadable ] || echo "::error::couldn't read $URL back after enabling auto-merge"
-    disable || true
-    echo "::error::auto-merge read back as enabled by '$(oneline "${by:-nobody}")', not the gate login '$SELF'; turned it off. Is gate-login right?"
+    local outcome="turned it off"
+    if ! disable; then
+      outcome="it is still on, so turn it off by hand"
+    elif [ "$finished" = true ]; then
+      outcome="the PR has since merged or closed"
+    fi
+    echo "::error::auto-merge read back as enabled by '$(oneline "${by:-nobody}")', not the gate login '$SELF'; $outcome. Is gate-login right?"
     exit 1
   fi
 }

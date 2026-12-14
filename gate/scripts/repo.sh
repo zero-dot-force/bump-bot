@@ -12,16 +12,26 @@ case $METHOD in # the field names don't follow one pattern
   squash) field=allow_squash_merge ;;
   merge) field=allow_merge_commit ;;
 esac
+# GitHub's text is logged as data (MG-FR-007), like facts.sh does.
+oneline() { printf '%s' "$1" | tr '\000-\037\177' ' '; }
+# read_api <what> <path> <jq>: prints the answer, or names what couldn't be
+# read and why, so an unreadable setting isn't mistaken for an absent one.
+read_api() {
+  local out
+  if out=$(gh api "$2" --jq "$3" 2>&1); then printf '%s\n' "$out"; return; fi
+  echo "::error::couldn't read $1 for $REPO: $(oneline "$out")" >&2
+  return 1
+}
 missing=()
-settings=$(gh api "repos/$REPO" --jq "[.allow_auto_merge, .$field] | @tsv")
+settings=$(read_api "the merge settings" "repos/$REPO" "[.allow_auto_merge, .$field] | @tsv")
 read -r auto allowed <<<"$settings"
 [ "$auto" = true ] || missing+=("auto-merge is off for $REPO")
 [ "$allowed" = true ] || missing+=("$METHOD merges are off for $REPO")
 # Required checks, from rulesets and from classic branch protection.
-ruleset=$(gh api "repos/$REPO/rules/branches/$BASE" \
-  --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]] | length')
-classic=$(gh api "repos/$REPO/branches/$BASE" \
-  --jq '[.protection.required_status_checks.contexts // [] | .[]] | length')
+ruleset=$(read_api "$BASE's rulesets" "repos/$REPO/rules/branches/$BASE" \
+  '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]] | length')
+classic=$(read_api "$BASE's branch protection" "repos/$REPO/branches/$BASE" \
+  '[.protection.required_status_checks.contexts // [] | .[]] | length')
 if [ "$((ruleset + classic))" -eq 0 ]; then
   missing+=("$BASE requires no status checks, so auto-merge would merge before CI")
 fi

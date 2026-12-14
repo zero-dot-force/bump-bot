@@ -252,6 +252,22 @@ if repo merge; then ok "repo: merge allowed when merge commits are on"; else fai
 settings true true false
 if ! repo merge && grep -q "merge merges are off" "$t/out"; then ok "repo: merge fails when merge commits are off"; else fail "repo: merge fails when merge commits are off"; fi
 if ! repo fastforward && grep -q "merge_method must be" "$t/out"; then ok "repo: a bad method fails"; else fail "repo: a bad method fails"; fi
+# An unreadable endpoint is named as unreadable, not taken for "no checks".
+settings true true; classic_checks 0
+echo '#FAIL Resource not accessible by integration (HTTP 403)' | api repos/o/r/rules/branches/main
+if ! repo && grep -q "couldn't read main's rulesets for o/r: Resource not accessible by integration (HTTP 403)" "$t/out" &&
+  ! grep -q "requires no status checks" "$t/out"; then
+  ok "repo: an unreadable ruleset is named, not taken for no checks"; else fail "repo: an unreadable ruleset is named, not taken for no checks"; fi
+ruleset_checks 0
+echo '#FAIL Not Found (HTTP 404)' | api repos/o/r/branches/main
+if ! repo && grep -q "couldn't read main's branch protection for o/r" "$t/out"; then
+  ok "repo: an unreadable branch is named"; else fail "repo: an unreadable branch is named"; fi
+echo '#FAIL Bad credentials (HTTP 401)' | api repos/o/r
+if ! repo && grep -q "couldn't read the merge settings for o/r: Bad credentials" "$t/out"; then
+  ok "repo: unreadable merge settings are named"; else fail "repo: unreadable merge settings are named"; fi
+printf '%s\n' '#FAIL boom\n::error::injected' | api repos/o/r
+if ! repo && ! grep -q '^::error::injected' "$t/out"; then
+  ok "repo: an API error can't start a log line"; else fail "repo: an API error can't start a log line"; fi
 
 # --- dependency review --------------------------------------------------------
 # changes <change_type:name:severity[:scope]>... (severity 0 = none, 1 = high;
@@ -356,6 +372,14 @@ check_apply "$(FAKE_ENABLER=closed apply on "" success success "app[bot]")" "$on
 if [ "$(cat "$t/status")" = 0 ] && grep -q "closed during the run" "$t/out"; then
   ok "apply: a PR closed during the run succeeds"; else fail "apply: a PR closed during the run succeeds"; fi
 
+FAKE_ENABLER="other[bot]" FAKE_DISABLE=stuck apply on "" success success "app[bot]" >/dev/null
+if [ "$(cat "$t/status")" != 0 ] && grep -q "not the gate login 'app\[bot\]'; it is still on, so turn it off by hand" "$t/out" &&
+  ! grep -q "turned it off" "$t/out"; then
+  ok "apply: a mismatch whose turn-off fails says it's still on"; else fail "apply: a mismatch whose turn-off fails says it's still on"; fi
+FAKE_ENABLER="other[bot]" FAKE_DISABLE=merged apply on "" success success "app[bot]" >/dev/null
+if [ "$(cat "$t/status")" != 0 ] && grep -q "'app\[bot\]'; the PR has since merged or closed" "$t/out"; then
+  ok "apply: a mismatch on a PR that merged meanwhile says so"; else fail "apply: a mismatch on a PR that merged meanwhile says so"; fi
+
 # Turning auto-merge off when GitHub refuses because the PR moved on.
 for why in "merged:merged during the run" "closed:closed during the run" "off:already off"; do
   FAKE_DISABLE=${why%%:*} apply off "app[bot]" success success "app[bot]" >/dev/null
@@ -373,7 +397,7 @@ if [ "$(cat "$t/status")" = 0 ] && [ "$got" = "$off" ]; then
 if grep -nE 'GH_TOKEN|set -[a-z]*x|bash -x' "$here"/../gate/scripts/*.sh | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'; then
   echo "FAIL token: gate scripts touch GH_TOKEN or trace commands"; fails=$((fails + 1))
 else ok "token: no gate script touches GH_TOKEN or traces commands"; fi
-uses=$(grep -c 'inputs.github-token' "$here/../gate/action.yml")
+uses=$(grep -c 'inputs.github-token' "$here/../gate/action.yml" || true) # grep -c exits 1 on 0, which set -e would make a silent stop
 if [ "$uses" = 1 ] && grep -qE '^[[:space:]]+GH_TOKEN: \$\{\{ inputs.github-token \}\}$' "$here/../gate/action.yml"; then
   ok "token: action.yml passes it only as GH_TOKEN"; else echo "FAIL token: action.yml uses github-token $uses time(s), not only as GH_TOKEN"; fails=$((fails + 1)); fi
 
@@ -437,6 +461,36 @@ else printf 'passed:\n%s\n' "$passed" >"$t/out"; fail "wrapper: passes only the 
 # shellcheck disable=SC2016 # the literal expression is what's checked
 if [ "$(yq '.jobs.gate.steps[] | select(.uses == "actions/checkout*") | .with.ref' "$wf")" = '${{ job.workflow_sha }}' ]; then
   ok "wrapper: checks the action out at its own commit"; else echo "FAIL wrapper: checks the action out at its own commit"; fails=$((fails + 1)); fi
+
+# --- gate/action.yml's wiring --------------------------------------------------
+action=$here/../gate/action.yml
+# Every input reaches gate.sh under the variable it reads, and nothing else
+# is passed (#95).
+wiring=$(yq '.runs.steps[] | select(.name == "Gate") | .env | to_entries | .[] | .key + "=" + .value' "$action" | sort)
+want_wiring=$(sort <<'W'
+REPO=${{ inputs.repository }}
+GH_TOKEN=${{ inputs.github-token }}
+SELF=${{ inputs.gate-login }}
+ADOPT=${{ inputs.adopt }}
+REVIEWER=${{ inputs.reviewer }}
+COOLDOWNS=${{ inputs.cooldowns }}
+BREAKER=${{ inputs.breaker }}
+METHOD=${{ inputs.merge-method }}
+DEPENDENCY_REVIEW=${{ inputs.dependency-review }}
+PR=${{ inputs.pr }}
+W
+)
+if [ "$wiring" = "$want_wiring" ]; then ok "action: each input reaches gate.sh as the variable it reads"
+else diff <(echo "$want_wiring") <(echo "$wiring") >"$t/out" || true; fail "action: each input reaches gate.sh as the variable it reads"; fi
+mapped=$(echo "$wiring" | sed -n 's/.*inputs\.\([a-z-]*\) }}$/\1/p' | sort)
+if [ "$mapped" = "$(yq '.inputs | keys | .[]' "$action" | sort)" ]; then ok "action: every declared input is wired"
+else echo "$mapped" >"$t/out"; fail "action: every declared input is wired"; fi
+# The yq the action installs is the yq mise.toml pins for the tests (#91).
+pinned=$(yq -p toml -oy '.tools.yq' "$here/../mise.toml")
+shipped=$(sed -n 's|.*/yq/releases/download/v\([0-9.]*\)/.*|\1|p' "$action" | sort -u)
+if [ -n "$pinned" ] && [ "$shipped" = "$pinned" ] && grep -q "Install yq v$pinned," "$action"; then
+  ok "action: installs the yq mise.toml pins ($pinned)"
+else echo "mise.toml: '$pinned', action.yml: '$shipped'" >"$t/out"; fail "action: installs the yq mise.toml pins"; fi
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)"

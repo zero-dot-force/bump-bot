@@ -24,7 +24,7 @@ The [`gate`](gate/action.yml) action turns auto-merge on for a Dependabot PR whe
 6. The repo allows auto-merge and the merge method, and the base branch requires at least one status check.
 7. The PR adds no runtime dependency with a known vulnerability, by the dependency graph.
 
-Auto-merge is turned on pinned to the head SHA, so a later push can't merge on an old approval. The gate runs on Linux runners only, and needs the repo's dependency graph on unless `dependency-review` is off. It runs hourly or on events, so a PR can stay armed for up to an hour after a condition stops holding; turn auto-merge off by hand to stop it at once.
+Auto-merge is turned on pinned to the head SHA, so a later push can't merge on an old approval. The gate runs on Linux runners only, and needs the repo's dependency graph on unless `dependency-review` is off. It runs hourly or on events, so a PR can stay armed for up to an hour after a condition stops holding: an event's run can wait behind another run, and a newer run can replace it while it waits, so the hourly run is what bounds the wait. Turn auto-merge off by hand to stop it at once.
 
 There are two ways to run it. [`merge-gate.yml`](.github/workflows/merge-gate.yml) runs it in the repo being gated, with `GITHUB_TOKEN`; it checks the action out at its own commit, so pinning the workflow pins the gate. Or run the action with a GitHub App's token from another repo, which is what makes the merge start the base branch's workflows (see [Run it with an App token](#run-it-with-an-app-token)).
 
