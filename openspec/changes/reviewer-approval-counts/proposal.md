@@ -101,6 +101,11 @@ implementing PR merges. Task 4.2 opens a fresh one; #516's scope is
 shadow mode and #589's is the live verdicts, so neither tracks
 approval counting.
 
+Recorded deviation (2026-12-14): the timing was missed.
+unbound-force/website#700 was filed after the implementing PRs (#56,
+#65 and unbound-force/dependency-ops#5) had merged. The tracker now
+exists, but it didn't precede the merges this entry assumed.
+
 ### Development Workflow: Gatekeeping Integrity
 
 **Assessment**: PASS
