@@ -92,11 +92,20 @@
   a repo to its matrix only after 4.1. The job references `gate/` by
   its full 40-character commit SHA, verified against bump-bot at
   authoring time.
-- [ ] 4.3 The first Dependabot PR on bump-bot whose auto-merge the App
+- [x] 4.3 The first Dependabot PR on bump-bot whose auto-merge the App
   enabled (its enabler reads `uf-bump-bot[bot]`) merges and starts
   `ci.yml` on main. If it doesn't, iterate in the probe repo with an
   App token; if the App path can't work, restore the in-repo caller
-  and fall back to design option D.
+  and fall back to design option D. (Shown on zero-dot-force/
+  vibe-check first, which runs the same gate with the same App
+  token: #121 merged as `app/uf-bump-bot` on 2026-12-16 and its
+  merge commit af2c113 started `ci.yml` on push, which passed; #122
+  did the same on 2026-12-17, commit 1b17053. bump-bot's #23 is
+  still in its cooldown. Along the way, #122 showed the App also
+  needs workflows write: without it GitHub refused to turn auto-merge
+  on for a workflow-changing PR whose branch was behind main.
+  unbound-force/dependency-ops#9 added it to the gate's token, and
+  the README now lists it.)
 - [x] 4.4 Archive jflowers/automerge-probe rather than delete it, so
   the evidence this change cites stays readable. Archived 2026-12-12
   at the user's request; unarchive it if 4.3 needs the probe again.

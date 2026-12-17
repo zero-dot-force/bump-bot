@@ -83,6 +83,7 @@ To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a
           repositories: my-repo
           permission-contents: write # reading merge settings, and turning auto-merge on
           permission-pull-requests: write
+          permission-workflows: write # turning auto-merge on for a GitHub Actions bump
       - uses: zero-dot-force/bump-bot/gate@<sha> # <tag>
         with:
           repository: my-org/my-repo
@@ -92,7 +93,7 @@ To avoid that, run the [`gate`](gate/action.yml) action from a repo that holds a
           breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}
 ```
 
-Run it on a Linux runner, one job at a time per gated repo (`concurrency: group: bump-bot-gate-my-org-my-repo`, `cancel-in-progress: false`), so a run started by hand and the hourly one never act on the same PR at once. The App needs contents write and pull requests write on each repo it gates.
+Run it on a Linux runner, one job at a time per gated repo (`concurrency: group: bump-bot-gate-my-org-my-repo`, `cancel-in-progress: false`), so a run started by hand and the hourly one never act on the same PR at once. The App needs contents write, pull requests write and workflows write on each repo it gates. Without workflows write, GitHub refuses to turn auto-merge on for a PR that changes workflow files when its branch is behind the base, because the merge writes new commits that touch them; most GitHub Actions bumps are such PRs.
 
 It takes the workflow's inputs, kebab-cased (`reviewer`, `cooldowns`, `breaker`, `merge-method`, `dependency-review`), plus:
 

@@ -43,7 +43,8 @@ Option A, chosen by the maintainer on 2026-12-10. It widens what the App's key c
 - **unbound-force/website:** a fresh per-change tracker for this
   change naming the approval-counting scope (house title style:
   'docs: bump-bot reviewer — ... (reviewer-approval-counts)'),
-  opened before the implementing PR merges. Task 4.2 records it.
+  due before the implementing PR merges. Task 4.2 records it,
+  including that it was filed late (see Cross-Repo Documentation).
 - **Larger blast radius for the key.** The App key, in dependency-ops' `bump-bot` environment, can mint a token that pushes to any branch of every repo the App is installed on.
   - Rulesets still block direct pushes to main; the ruleset has no bypass actors.
   - A push by the App to a Dependabot branch makes it the last pusher. `require_last_push_approval` then refuses its own approval.
@@ -93,7 +94,7 @@ push.
 
 ### Development Workflow: Cross-Repo Documentation
 
-**Assessment**: PASS
+**Assessment**: PASS, deviation recorded (the tracker was filed late)
 
 A live APPROVE now satisfies a required review, so this change is
 user-facing: a tracker in unbound-force/website is required before the
