@@ -127,7 +127,7 @@ The breaker only works while the gate runs. Auto-merge is state on the PR: if th
    - `shadow` (the default): a COMMENT review. It approves nothing, and the merge gate ignores it.
    - `live`: APPROVED becomes an APPROVE review, which the [merge gate](#merge-gate) acts on once the PR's cooldown has passed. CHANGES_REQUESTED becomes a REQUEST_CHANGES review, so the PR doesn't merge on its own.
 
-To override a live verdict, dismiss the review. The reviewer counts a dismissed review of the head as done, so it doesn't review that commit again; Dependabot's next push gets a fresh review. A PR reviewed only in shadow mode is reviewed again when its repo switches to live.
+To override a live rejection, dismiss the review, then approve and merge the PR yourself. The gate won't merge it for you: it needs the reviewer's approval of the head, and the reviewer counts a dismissed review of the head as done, so it doesn't review that commit again. Dependabot's next push gets a fresh review. A rejection for insufficient evidence, such as a diff over the reviewer's budget, needs this every time, because a rebase brings the same diff back. A PR reviewed only in shadow mode is reviewed again when its repo switches to live.
 
 Start a repo in `shadow` and read its verdicts before switching it to `live`. The [evals](#evals) run nightly against the same agent and command.
 
