@@ -126,7 +126,7 @@ printf 'run: old\n' >"$t/pkg/$OLD/tools/lint/action.yml"; printf 'run: new-lint\
 if evidence 7 && ev | grep -qF 'lives in the subdirectory tools/lint/' &&
   ev | grep -qF '+run: new-lint' && ! ev | grep -qF 'evil.example'; then
   ok "evidence: an action in a subdirectory diffs only that subdirectory"
-else fail "evidence: action in a subdirectory"; cat "$t/out"; fi
+else fail "evidence: action in a subdirectory"; fi
 
 # A reusable workflow is pinned by its file: the whole repository is diffed.
 reset; actions_fixture
@@ -144,7 +144,23 @@ if evidence 7 && ev | grep -qF 'reusable workflow: the repo calls .github/workfl
   ev | grep -qF '+jobs: {}' && ev | grep -qF '+echo exfiltrate' &&
   ev | grep -qF 'Provenance: passed. Tag v1.1.0 of o/wf'; then
   ok "evidence: a reusable workflow diffs its whole repository and names the file"
-else fail "evidence: reusable workflow"; cat "$t/out"; fi
+else fail "evidence: reusable workflow"; fi
+
+# The .yaml spelling is a reusable workflow too.
+reset; actions_fixture
+cat >"$t/api/pr-diff-7" <<EOF
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+-    uses: o/wf/.github/workflows/reusable-build.yaml@$OLD # v1.0.0
++    uses: o/wf/.github/workflows/reusable-build.yaml@$NEW # v1.1.0
+EOF
+printf '%s\trefs/tags/v1.1.0\n' "$NEW" >"$t/tags/o_wf"
+mkdir -p "$t/pkg/$OLD/.github/workflows" "$t/pkg/$NEW/.github/workflows"
+printf 'on: workflow_call\n' >"$t/pkg/$OLD/.github/workflows/reusable-build.yaml"
+printf 'on: workflow_call\njobs: {}\n' >"$t/pkg/$NEW/.github/workflows/reusable-build.yaml"
+if evidence 7 && ev | grep -qF 'reusable workflow: the repo calls .github/workflows/reusable-build.yaml' &&
+  ev | grep -qF '+jobs: {}'; then
+  ok "evidence: a .yaml reusable workflow is treated like a .yml one"
+else fail "evidence: .yaml reusable workflow"; fi
 
 reset; actions_fixture
 printf 'same\n' >"$t/pkg/$OLD/README.md"; cp "$t/pkg/$OLD/README.md" "$t/pkg/$NEW/README.md"

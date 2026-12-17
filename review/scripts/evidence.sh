@@ -192,7 +192,10 @@ if [ "$eco" = github_actions ]; then
     # A reusable workflow is pinned by its file, owner/repo/.github/
     # workflows/NAME.yml@sha. It can run anything in its own repository
     # (actions, scripts, a checkout of itself), so the whole repository is
-    # what changed: diff that, and name the file.
+    # what changed: diff that, and name the file. The match is on the path
+    # alone, since uses: lines are read without their job or step; an
+    # action stored in a directory with that shape would also get the
+    # whole-repository diff, which only shows more.
     workflow=
     if [[ $sub =~ ^\.github/workflows/[^/]+\.ya?ml$ ]]; then
       workflow=$sub
