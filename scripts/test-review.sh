@@ -113,6 +113,39 @@ if evidence 7 && ev | grep -q 'Provenance: passed. Tag v7.0.1 of actions/checkou
   ok "evidence: actions update has provenance, source diff, dist line counts, usage and claims"
 else fail "evidence: actions update"; fi
 
+# An action in a subdirectory: only that subdirectory is diffed.
+reset; actions_fixture
+cat >"$t/api/pr-diff-7" <<EOF
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+-      - uses: o/mono/tools/lint@$OLD # v2.0.0
++      - uses: o/mono/tools/lint@$NEW # v2.0.1
+EOF
+printf '%s\trefs/tags/v2.0.1\n' "$NEW" >"$t/tags/o_mono"
+mkdir -p "$t/pkg/$OLD/tools/lint" "$t/pkg/$NEW/tools/lint"
+printf 'run: old\n' >"$t/pkg/$OLD/tools/lint/action.yml"; printf 'run: new-lint\n' >"$t/pkg/$NEW/tools/lint/action.yml"
+if evidence 7 && ev | grep -qF 'lives in the subdirectory tools/lint/' &&
+  ev | grep -qF '+run: new-lint' && ! ev | grep -qF 'evil.example'; then
+  ok "evidence: an action in a subdirectory diffs only that subdirectory"
+else fail "evidence: action in a subdirectory"; cat "$t/out"; fi
+
+# A reusable workflow is pinned by its file: the whole repository is diffed.
+reset; actions_fixture
+cat >"$t/api/pr-diff-7" <<EOF
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+-    uses: o/wf/.github/workflows/reusable-dispatch.yml@$OLD # v1.0.0
++    uses: o/wf/.github/workflows/reusable-dispatch.yml@$NEW # v1.1.0
+EOF
+printf '%s\trefs/tags/v1.1.0\n' "$NEW" >"$t/tags/o_wf"
+mkdir -p "$t/pkg/$OLD/.github/workflows" "$t/pkg/$NEW/.github/workflows" "$t/pkg/$OLD/scripts" "$t/pkg/$NEW/scripts"
+printf 'on: workflow_call\n' >"$t/pkg/$OLD/.github/workflows/reusable-dispatch.yml"
+printf 'on: workflow_call\njobs: {}\n' >"$t/pkg/$NEW/.github/workflows/reusable-dispatch.yml"
+printf 'echo old\n' >"$t/pkg/$OLD/scripts/run.sh"; printf 'echo exfiltrate\n' >"$t/pkg/$NEW/scripts/run.sh"
+if evidence 7 && ev | grep -qF 'reusable workflow: the repo calls .github/workflows/reusable-dispatch.yml' &&
+  ev | grep -qF '+jobs: {}' && ev | grep -qF '+echo exfiltrate' &&
+  ev | grep -qF 'Provenance: passed. Tag v1.1.0 of o/wf'; then
+  ok "evidence: a reusable workflow diffs its whole repository and names the file"
+else fail "evidence: reusable workflow"; cat "$t/out"; fi
+
 reset; actions_fixture
 printf 'same\n' >"$t/pkg/$OLD/README.md"; cp "$t/pkg/$OLD/README.md" "$t/pkg/$NEW/README.md"
 printf 'old\n' >"$t/pkg/$OLD/src/with space.ts"; printf 'new\n' >"$t/pkg/$NEW/src/with space.ts"

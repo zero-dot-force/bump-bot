@@ -189,6 +189,15 @@ if [ "$eco" = github_actions ]; then
     n=$((n + 1))
     owner_repo=$(cut -d/ -f1-2 <<<"$action")
     sub=$(cut -d/ -f3- <<<"$action")
+    # A reusable workflow is pinned by its file, owner/repo/.github/
+    # workflows/NAME.yml@sha. It can run anything in its own repository
+    # (actions, scripts, a checkout of itself), so the whole repository is
+    # what changed: diff that, and name the file.
+    workflow=
+    if [[ $sub =~ ^\.github/workflows/[^/]+\.ya?ml$ ]]; then
+      workflow=$sub
+      sub=
+    fi
     {
       echo "## Package $n: $action"
       echo
@@ -214,6 +223,7 @@ if [ "$eco" = github_actions ]; then
         fi
       fi
       [ -z "$sub" ] || echo "- The action lives in the subdirectory $sub/ of the repository."
+      [ -z "$workflow" ] || echo "- This is a reusable workflow: the repo calls $workflow. It can run anything in $owner_repo, so the diff below covers the whole repository."
       echo
       ok=true
       for side in old new; do
