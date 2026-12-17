@@ -42,12 +42,23 @@ case "$MODE/$verdict" in
 esac
 
 head_sha=$(cat "$WORK/head_sha")
+# The verdict's text comes from a model that read untrusted package
+# content, so it can't be allowed to change the review's markup:
+# - html: an HTML tag or comment start (<details>, </details>, <!--) is
+#   escaped, so it can't hide the findings or fake the marker;
+# - cell: a table cell also can't break the row;
+# - code: a file name can't close its code span.
+# The JSON in <details> is safe as is: tojson writes one line, and a fence
+# closes only on a line of its own.
 body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" '
+  def html: gsub("<(?<c>[A-Za-z/!?])"; "&lt;\(.c)");
+  def cell: html | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ");
+  def code: gsub("[`\r\n]"; "'"'"'") | gsub("\\|"; "\\|");
   "\($lead)\n\n"
-  + "**Verdict:** \(.verdict)\n\n\(.summary)\n"
+  + "**Verdict:** \(.verdict)\n\n\(.summary | html)\n"
   + (if (.findings | length) == 0 then "\nNo findings.\n"
      else "\n| Severity | Category | Finding |\n|---|---|---|\n"
-       + ([.findings[] | "| \(.severity) | \(.category) | \(.description | gsub("\\|"; "\\|") | gsub("\n"; " "))\(if .file then " (`\(.file)\(if .line then ":\(.line)" else "" end)`)" else "" end) |"] | join("\n")) + "\n" end)
+       + ([.findings[] | "| \(.severity) | \(.category | cell) | \(.description | cell)\(if .file then " (`\(.file | code)\(if .line then ":\(.line)" else "" end)`)" else "" end) |"] | join("\n")) + "\n" end)
   + "\n<details><summary>Verdict JSON</summary>\n\n```json\n\(. | tojson)\n```\n</details>\n\n"
   + "<!-- bump-bot-reviewer mode=\($mode) head=\($head) -->"' "$v")
 

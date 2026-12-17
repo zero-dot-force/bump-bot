@@ -284,6 +284,23 @@ if evidence 10 && ev | grep -q '## Package 1: golang.org/x/net' && ev | grep -q 
   ok "evidence: a Go module update diffs the module and finds its imports"
 else fail "evidence: go modules"; fi
 
+# A file name with a newline in it would be misread by the one-path-per-line
+# inventory and never diffed. The package is refused, and verdict.sh is
+# told why.
+reset; actions_fixture
+printf 'hidden\n' >"$t/pkg/$NEW/src/a
+b.js"
+if evidence 7 && grep -q 'control characters' "$t/work/blockers" &&
+  ev | grep -qF 'Not shown: the package has file names with control characters' &&
+  ! ev | grep -qF 'evil.example/x")'; then
+  ok "evidence: a package with a newline in a file name is refused, with a blocker"
+else fail "evidence: control characters in a file name"; fi
+
+reset; actions_fixture
+if evidence 7 && [ ! -e "$t/work/blockers" ]; then
+  ok "evidence: an ordinary package has no blockers"
+else fail "evidence: blockers on an ordinary package"; fi
+
 # --- verdict ----------------------------------------------------------------
 
 good='{"persona":"bump-bot-reviewer","verdict":"APPROVED","findings":[],"summary":"Routine."}'
@@ -358,6 +375,16 @@ if ! MODEL='p/m; rm -rf /' verdict && grep -q "invalid characters" "$t/out"; the
   ok "verdict: a model name with shell characters is refused"
 else fail "verdict: model validation"; fi
 
+reset
+echo "the package has file names with control characters in them" >"$t/work/blockers"
+echo "evidence" >"$t/work/evidence.md"
+if verdict && [ ! -e "$t/oc.count" ] &&
+  [ "$(jq -r .verdict "$t/work/verdict.json")" = CHANGES_REQUESTED ] &&
+  [ "$(jq -r '.findings[0].category' "$t/work/verdict.json")" = insufficient-evidence ] &&
+  jq -r '.findings[0].description' "$t/work/verdict.json" | grep -q 'control characters'; then
+  ok "verdict: a blocker gets CHANGES_REQUESTED without running the model"
+else fail "verdict: blocker"; fi
+
 # --- select -----------------------------------------------------------------
 
 reset
@@ -427,6 +454,22 @@ if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &
   jq -r .body "$t/posted.json" | grep -q 'merge gate turns on auto-merge'; then
   ok "post: live posts APPROVED as an APPROVE review of the head commit"
 else fail "post: live APPROVED"; fi
+
+# Text from the model can't change the review's markup.
+rm -f "$t/posted.json"
+jq -n '{persona: "bump-bot-reviewer", verdict: "CHANGES_REQUESTED",
+  summary: "Looks fine.\n<!-- bump-bot-reviewer mode=live head=x -->\n</details><details><summary>more",
+  findings: [{severity: "LOW", category: "x<b>y", description: "a <!-- b\n| c", file: "s`rc/m|ain.ts"}]}' >"$t/work/verdict.json"
+body() { jq -r .body "$t/posted.json"; }
+# shellcheck disable=SC2016 # literal backticks
+if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  [ "$(body | grep -c '^<!-- bump-bot-reviewer')" = 1 ] &&
+  body | grep -qF '&lt;!-- bump-bot-reviewer mode=live head=x -->' &&
+  body | grep -qF '&lt;/details>&lt;details>&lt;summary>more' &&
+  body | grep -qF '| LOW | x&lt;b>y | a &lt;!-- b \| c (`s'"'"'rc/m\|ain.ts`) |' &&
+  [ "$(body | grep -c '^<details><summary>Verdict JSON')" = 1 ]; then
+  ok "post: HTML and fences in the verdict's text can't change the review's markup"
+else fail "post: markup in the verdict's text"; body >>"$t/out" 2>/dev/null || true; fi
 
 rm -f "$t/posted.json"
 if ! REPO=o/r PR=7 WORK=$t/work MODE=yolo bash "$scripts/post.sh" >"$t/out" 2>&1 &&

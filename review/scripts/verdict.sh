@@ -26,6 +26,18 @@ if [ -n "${MODEL:-}" ] && ! [[ $MODEL =~ ^[A-Za-z0-9._/:-]+$ ]]; then
   exit 1
 fi
 
+# Evidence that can't support an approval (evidence.sh's blockers) gets
+# CHANGES_REQUESTED without asking the model: nothing the model reads could
+# make up for what's missing.
+if [ -s "$WORK/blockers" ]; then
+  jq -R -s -c '{persona: "bump-bot-reviewer", verdict: "CHANGES_REQUESTED",
+    summary: "The evidence for this PR is incomplete, so it can'"'"'t be approved. A maintainer needs to review it.",
+    findings: [split("\n")[] | select(length > 0) | {severity: "HIGH", category: "insufficient-evidence", description: .}]}' \
+    "$WORK/blockers" >"$WORK/verdict.json"
+  echo "not asking the model: $(head -n 1 "$WORK/blockers")"
+  exit 0
+fi
+
 run_dir=$WORK/run
 rm -rf "$run_dir"
 mkdir -p "$run_dir/.opencode/agents" "$run_dir/.opencode/commands"

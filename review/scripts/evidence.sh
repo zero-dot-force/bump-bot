@@ -34,6 +34,7 @@ BUDGET_USAGE=${BUDGET_USAGE:-30000}
 BUDGET_BULKY_STAT=${BUDGET_BULKY_STAT:-16000}
 
 EV=$WORK/evidence.md
+rm -f "$WORK/blockers" # reasons the evidence can't support an approval
 DL=$WORK/downloads
 mkdir -p "$DL"
 
@@ -124,6 +125,20 @@ mkdir -p "$S"
 # this budget, and the reviewer is told so.
 pkg_diff() {
   local old=$1 new=$2 bulky='(^|/)(dist|node_modules|vendor|testdata)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
+  # The inventory below is one path per line, so a path with a newline or
+  # another control character in it would be misread and never diffed: a
+  # package could hide a file from the reviewer that way. Refuse such a
+  # package outright. verdict.sh turns a blocker into CHANGES_REQUESTED
+  # without asking the model.
+  local odd
+  odd=$(LC_ALL=C find "$old" "$new" -name '*[[:cntrl:]]*' -print -quit)
+  if [ -n "$odd" ]; then
+    echo "the package has file names with control characters in them (such as a newline), which the package diff can't show; this evidence is incomplete" >>"$WORK/blockers"
+    echo "### Source diff"
+    echo
+    echo "Not shown: the package has file names with control characters in them, so its files can't be listed reliably."
+    return 0
+  fi
   # One checksum pass per tree, so only changed files cost a process each.
   # cksum prints "CRC SIZE ./PATH"; the path keeps any spaces it has.
   (cd "$old" && find . -type f -exec cksum {} +) | sed 's| \./| |' >"$WORK/sums.old"
