@@ -41,6 +41,14 @@ Request changes when any of these hold:
   package diff is missing, and what's missing could hide one of the above.
   Say what's missing.
 
+A package's source diff runs in order of what runs: the entry point, then
+source, then tests, then documentation. When it's cut, the evidence lists
+every file the cut left out, by kind. Judge the cut by that list. Left-out
+source or an entry point could hide any of the above. Left-out tests and
+documentation don't run in this repo, so on their own they don't make the
+evidence too thin, unless the shown files point to them (for example, code
+that reads a docs file at run time).
+
 Approve when the package diff matches a routine update, the provenance checks
 pass, and nothing the repo uses changed in a way that breaks it.
 

@@ -162,6 +162,68 @@ if evidence 7 && ev | grep -qF 'reusable workflow: the repo calls .github/workfl
   ok "evidence: a .yaml reusable workflow is treated like a .yml one"
 else fail "evidence: .yaml reusable workflow"; fi
 
+# The package diff runs in order of what runs: entry point, source, tests,
+# documentation. License metadata gets line counts only.
+# line_of TEXT: the evidence line where TEXT first appears (0 when absent).
+line_of() { ev | grep -nF -- "$1" | head -1 | cut -d: -f1 | grep . || echo 0; }
+reset; actions_fixture
+mkdir -p "$t/pkg/"{$OLD,$NEW}/{docs,__tests__,.licenses/npm,.github/workflows}
+for side in $OLD $NEW; do
+  printf '%s\n' "$side" >"$t/pkg/$side/action.yml"
+  printf 'doc %s\n' "$side" >"$t/pkg/$side/docs/guide.md"
+  printf 'readme %s\n' "$side" >"$t/pkg/$side/README.md"
+  printf 'test %s\n' "$side" >"$t/pkg/$side/__tests__/main.test.ts"
+  printf 'lic %s\n' "$side" >"$t/pkg/$side/.licenses/npm/tr46.dep.yml"
+  printf 'ci %s\n' "$side" >"$t/pkg/$side/.github/workflows/test.yml"
+done
+if evidence 7; then
+  a=$(line_of '+++ b/action.yml'); g=$(line_of '+++ b/.github/workflows/test.yml')
+  s=$(line_of '+++ b/src/main.ts'); x=$(line_of '+++ b/__tests__/main.test.ts')
+  d=$(line_of '+++ b/docs/guide.md'); r=$(line_of '+++ b/README.md')
+  if [ "$a" -gt 0 ] && [ "$a" -lt "$g" ] && [ "$g" -lt "$s" ] && [ "$s" -lt "$x" ] && [ "$x" -lt "$d" ] && [ "$x" -lt "$r" ] &&
+    ev | grep -qF '.licenses/npm/tr46.dep.yml: 1 → 1 lines' && ! ev | grep -qF '+++ b/.licenses/' &&
+    ! ev | grep -qF 'Left out by the cut'; then
+    ok "evidence: the package diff runs entry point, source, tests, documentation; license metadata gets line counts"
+  else fail "evidence: package diff order (action=$a gh=$g src=$s test=$x docs=$d readme=$r)"; fi
+else fail "evidence: package diff order"; fi
+
+# A cut lists every file it left out, by kind, and the one it stopped in.
+reset; actions_fixture
+mkdir -p "$t/pkg/"{$OLD,$NEW}/docs/adr
+for side in $OLD $NEW; do
+  printf 'big %s\n' "$side" >"$t/pkg/$side/src/big.ts"
+  for i in 1 2 3; do printf 'adr %s %s\n' "$i" "$side" >"$t/pkg/$side/docs/adr/000$i.md"; done
+done
+awk 'BEGIN { for (i = 0; i < 200; i++) print "export const x" i " = " i }' >>"$t/pkg/$NEW/src/big.ts"
+if BUDGET_PACKAGE=600 evidence 7 && ev | grep -qF '### Left out by the cut' &&
+  ev | grep -qF 'The diff of src/big.ts stops partway.' &&
+  ev | grep -qF 'These 4 changed files were not shown at all (1 source, 3 documentation):' &&
+  ev | grep -qxF 'source: src/main.ts' && ev | grep -qxF 'documentation: docs/adr/0003.md' &&
+  ! ev | grep -qxF 'source: src/big.ts'; then
+  ok "evidence: a cut package diff names the files it left out, by kind"
+else fail "evidence: cut package diff names what it left out"; fi
+
+# A reusable workflow's own file comes first, ahead of the repository's
+# other files, even ones that sort before it.
+reset; actions_fixture
+cat >"$t/api/pr-diff-7" <<EOF
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+-    uses: o/wf/.github/workflows/reusable-dispatch.yml@$OLD # v1.0.0
++    uses: o/wf/.github/workflows/reusable-dispatch.yml@$NEW # v1.1.0
+EOF
+printf '%s\trefs/tags/v1.1.0\n' "$NEW" >"$t/tags/o_wf"
+mkdir -p "$t/pkg/"{$OLD,$NEW}/.github/{workflows,actions/aa}
+for side in $OLD $NEW; do
+  printf 'on: workflow_call # %s\n' "$side" >"$t/pkg/$side/.github/workflows/reusable-dispatch.yml"
+  printf 'runs: %s\n' "$side" >"$t/pkg/$side/.github/actions/aa/action.yml"
+done
+if evidence 7; then
+  w=$(line_of '+++ b/.github/workflows/reusable-dispatch.yml'); aa=$(line_of '+++ b/.github/actions/aa/action.yml')
+  if [ "$w" -gt 0 ] && [ "$w" -lt "$aa" ]; then
+    ok "evidence: a reusable workflow's own file leads its repository's diff"
+  else fail "evidence: reusable workflow file first (workflow=$w aa=$aa)"; fi
+else fail "evidence: reusable workflow file first"; fi
+
 reset; actions_fixture
 printf 'same\n' >"$t/pkg/$OLD/README.md"; cp "$t/pkg/$OLD/README.md" "$t/pkg/$NEW/README.md"
 printf 'old\n' >"$t/pkg/$OLD/src/with space.ts"; printf 'new\n' >"$t/pkg/$NEW/src/with space.ts"

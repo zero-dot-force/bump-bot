@@ -32,6 +32,7 @@ BUDGET_CLAIMS=${BUDGET_CLAIMS:-16000}
 BUDGET_PACKAGE=${BUDGET_PACKAGE:-200000}
 BUDGET_USAGE=${BUDGET_USAGE:-30000}
 BUDGET_BULKY_STAT=${BUDGET_BULKY_STAT:-16000}
+BUDGET_UNSHOWN=${BUDGET_UNSHOWN:-12000}
 
 EV=$WORK/evidence.md
 rm -f "$WORK/blockers" # reasons the evidence can't support an approval
@@ -120,11 +121,34 @@ mkdir -p "$S"
   cut_to "$WORK/pr.diff" "$BUDGET_PR_DIFF" | fence diff
 } >"$S/3-pr-diff.md"
 
-# pkg_diff OLD NEW NAME: the diff of two unpacked package trees, source first.
-# Generated and vendored paths get a diffstat only: they can't be read in
-# this budget, and the reviewer is told so.
+# pkg_order [ENTRY]: read changed paths on stdin and print "TIER<tab>PATH",
+# ordered by what runs, so a cut drops what matters least:
+#   1 entry point: ENTRY, or action.yml at the package's root
+#   2 source: everything not below
+#   3 tests: test and e2e directories, *_test.go, *.test.js and the like
+#   4 documentation: docs/ and adr/ directories, and README, CHANGELOG,
+#     LICENSE and the like at the root
+# Nothing is dropped here: tiers only decide the order.
+pkg_order() {
+  awk -v entry="${1:-}" '
+    {
+      t = 2
+      if ($0 == entry || $0 ~ /^action\.ya?ml$/) t = 1
+      else if ($0 ~ /(^|\/)(docs?|adrs?)\// || $0 ~ /^(README|CHANGELOG|CHANGES|HISTORY|LICENSE|LICENCE|NOTICE|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)([.][^\/]*)?$/) t = 4
+      else if ($0 ~ /(^|\/)(tests?|__tests__|spec|e2e)\// || $0 ~ /_test\.[A-Za-z]+$/ || $0 ~ /\.(test|spec)\.[cm]?[jt]sx?$/) t = 3
+      print t "\t" $0
+    }' | LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2
+}
+
+# pkg_diff OLD NEW NAME [ENTRY]: the diff of two unpacked package trees,
+# ordered by what runs (see pkg_order). A cut drops the end of that order
+# and lists every file it left out, so the reviewer can tell a cut that
+# only drops documentation from one that drops code. Generated, vendored
+# and license-metadata paths get line counts only: they can't be read in
+# this budget, and the reviewer is told so. ENTRY is the file the repo
+# calls, for a reusable workflow, relative to the trees.
 pkg_diff() {
-  local old=$1 new=$2 name=$3 bulky='(^|/)(dist|node_modules|vendor|testdata)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
+  local old=$1 new=$2 name=$3 entry=${4:-} bulky='(^|/)(dist|node_modules|vendor|testdata|\.licenses)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
   # The inventory below is one path per line, so a path with a newline or
   # another control character in it would be misread and never diffed: a
   # package could hide a file from the reviewer that way. Refuse such a
@@ -153,26 +177,59 @@ pkg_diff() {
   ' "$WORK/sums.old" "$WORK/sums.new" | LC_ALL=C sort >"$WORK/files.changed"
   : >"$WORK/pkg.src.diff"
   : >"$WORK/pkg.bulky.stat"
-  local f a b
+  local f a b tier off size
   { grep -E "$bulky" "$WORK/files.changed" || true; } >"$WORK/files.bulky"
-  { grep -vE "$bulky" "$WORK/files.changed" || true; } >"$WORK/files.src"
+  { grep -vE "$bulky" "$WORK/files.changed" || true; } | pkg_order "$entry" >"$WORK/files.src"
   while IFS= read -r f; do
     a=$( [ -f "$old/$f" ] && wc -l <"$old/$f" | tr -d ' ' || echo 0)
     b=$( [ -f "$new/$f" ] && wc -l <"$new/$f" | tr -d ' ' || echo 0)
     echo "$f: $a → $b lines" >>"$WORK/pkg.bulky.stat"
   done <"$WORK/files.bulky"
-  while IFS= read -r f; do
+  # Note where each file's diff starts, so a cut can name what it dropped.
+  # File names hold no control characters (refused above), so a tab
+  # separates the fields safely.
+  : >"$WORK/pkg.src.index"
+  while IFS=$'\t' read -r tier f; do
+    off=$(wc -c <"$WORK/pkg.src.diff" | tr -d ' ')
+    printf '%s\t%s\t%s\n' "$off" "$tier" "$f" >>"$WORK/pkg.src.index"
     diff -uN --label "a/$f" --label "b/$f" "$old/$f" "$new/$f" 2>/dev/null >>"$WORK/pkg.src.diff" || true
   done <"$WORK/files.src"
   echo "### Source diff"
   echo
   if [ -s "$WORK/pkg.src.diff" ]; then
+    echo "Ordered by what runs: the entry point (the action's action.yml, or the reusable workflow the repo calls), then source, then tests, then documentation."
+    echo
     cut_to "$WORK/pkg.src.diff" "$BUDGET_PACKAGE" | fence diff
+    size=$(wc -c <"$WORK/pkg.src.diff" | tr -d ' ')
+    if [ "$size" -gt "$BUDGET_PACKAGE" ]; then
+      echo
+      echo "### Left out by the cut"
+      echo
+      awk -F'\t' -v b="$BUDGET_PACKAGE" '
+        $1 < b { part = $3; next }
+        { n[$2]++; total++ }
+        END {
+          if (part != "") print "The diff of " part " stops partway."
+          if (total) {
+            split("entry point,source,tests,documentation", label, ",")
+            s = ""
+            for (t = 1; t <= 4; t++) if (n[t]) s = s (s == "" ? "" : ", ") n[t] " " label[t]
+            print "These " total " changed files were not shown at all (" s "):"
+          }
+        }' "$WORK/pkg.src.index"
+      awk -F'\t' -v b="$BUDGET_PACKAGE" '
+        BEGIN { split("entry point,source,tests,documentation", label, ",") }
+        $1 >= b { print label[$2] ": " $3 }' "$WORK/pkg.src.index" >"$WORK/pkg.unshown"
+      if [ -s "$WORK/pkg.unshown" ]; then
+        echo
+        cut_to "$WORK/pkg.unshown" "$BUDGET_UNSHOWN" | fence text
+      fi
+    fi
   else
     echo "No source files changed."
   fi
   echo
-  echo "### Generated, vendored and test-data files (line counts only, not reviewed)"
+  echo "### Generated, vendored, test-data and license-metadata files (line counts only, not reviewed)"
   echo
   if [ -s "$WORK/pkg.bulky.stat" ]; then cut_to "$WORK/pkg.bulky.stat" "$BUDGET_BULKY_STAT" | fence text; else echo "None changed."; fi
 }
@@ -243,7 +300,7 @@ if [ "$eco" = github_actions ]; then
         fi
       fi
       [ -z "$sub" ] || echo "- The action lives in the subdirectory $sub/ of the repository."
-      [ -z "$workflow" ] || echo "- This is a reusable workflow: the repo calls $workflow. It can run anything in $owner_repo, so the diff below covers the whole repository."
+      [ -z "$workflow" ] || echo "- This is a reusable workflow: the repo calls $workflow. It can run anything in $owner_repo, so the diff below covers the whole repository, starting with that file."
       echo
       ok=true
       for side in old new; do
@@ -255,7 +312,7 @@ if [ "$eco" = github_actions ]; then
         fi
       done
       if $ok; then
-        pkg_diff "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}" "$owner_repo@$new"
+        pkg_diff "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}" "$owner_repo@$new" "$workflow"
       else
         echo "MISSING: the package couldn't be downloaded, so it was not reviewed."
       fi
