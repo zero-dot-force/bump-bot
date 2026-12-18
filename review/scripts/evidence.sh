@@ -120,11 +120,11 @@ mkdir -p "$S"
   cut_to "$WORK/pr.diff" "$BUDGET_PR_DIFF" | fence diff
 } >"$S/3-pr-diff.md"
 
-# pkg_diff OLD NEW: the diff of two unpacked package trees, source first.
+# pkg_diff OLD NEW NAME: the diff of two unpacked package trees, source first.
 # Generated and vendored paths get a diffstat only: they can't be read in
 # this budget, and the reviewer is told so.
 pkg_diff() {
-  local old=$1 new=$2 bulky='(^|/)(dist|node_modules|vendor|testdata)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
+  local old=$1 new=$2 name=$3 bulky='(^|/)(dist|node_modules|vendor|testdata)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
   # The inventory below is one path per line, so a path with a newline or
   # another control character in it would be misread and never diffed: a
   # package could hide a file from the reviewer that way. Refuse such a
@@ -133,7 +133,9 @@ pkg_diff() {
   local odd
   odd=$(LC_ALL=C find "$old" "$new" -name '*[[:cntrl:]]*' -print -quit)
   if [ -n "$odd" ]; then
-    echo "the package has file names with control characters in them (such as a newline), which the package diff can't show; this evidence is incomplete" >>"$WORK/blockers"
+    # Name the package: in a grouped update, the blocker is the only record
+    # of which one was refused.
+    echo "$name has file names with control characters in them (such as a newline), which the package diff can't show; this evidence is incomplete" >>"$WORK/blockers"
     echo "### Source diff"
     echo
     echo "Not shown: the package has file names with control characters in them, so its files can't be listed reliably."
@@ -253,7 +255,7 @@ if [ "$eco" = github_actions ]; then
         fi
       done
       if $ok; then
-        pkg_diff "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}"
+        pkg_diff "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}" "$owner_repo@$new"
       else
         echo "MISSING: the package couldn't be downloaded, so it was not reviewed."
       fi
@@ -292,7 +294,7 @@ if [ "$eco" = go_modules ]; then
       old_dir=$(GOFLAGS=-mod=mod GOTOOLCHAIN=local "$GO" mod download -json "$mod@$old" 2>/dev/null | jq -r '.Dir // empty' || true)
       new_dir=$(GOFLAGS=-mod=mod GOTOOLCHAIN=local "$GO" mod download -json "$mod@$new" 2>/dev/null | jq -r '.Dir // empty' || true)
       if [ -n "$old_dir" ] && [ -n "$new_dir" ]; then
-        pkg_diff "$old_dir" "$new_dir"
+        pkg_diff "$old_dir" "$new_dir" "$mod@$new"
       else
         echo "MISSING: the module couldn't be downloaded, so it was not reviewed."
       fi

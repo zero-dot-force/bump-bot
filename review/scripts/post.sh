@@ -43,19 +43,29 @@ esac
 
 head_sha=$(cat "$WORK/head_sha")
 # The verdict's text comes from a model that read untrusted package
-# content, so it can't be allowed to change the review's markup:
+# content, so it can't be allowed to change the review's markup. Each
+# field is escaped on its own terms, and no field may rely on another's
+# escaping, since they share one line of markdown:
 # - html: an HTML tag or comment start (<details>, </details>, <!--) is
-#   escaped, so it can't hide the findings or fake the marker;
-# - cell: a table cell also can't break the row;
+#   escaped, so it can't hide the findings or fake the marker. Every field
+#   gets it, file names too.
+# - md: backslashes and backticks are escaped, so a backtick in one field
+#   can't pair with the template's own and move another field out of its
+#   code span.
+# - fences: a summary line can't open a code fence (``` or ~~~) that would
+#   swallow the findings.
+# - cell: a table cell also can't break the row.
 # - code: a file name can't close its code span.
 # The JSON in <details> is safe as is: tojson writes one line, and a fence
 # closes only on a line of its own.
 body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" '
   def html: gsub("<(?<c>[A-Za-z/!?])"; "&lt;\(.c)");
-  def cell: html | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ");
-  def code: gsub("[`\r\n]"; "'"'"'") | gsub("\\|"; "\\|");
+  def md: gsub("\\\\"; "\\\\") | gsub("`"; "\\`");
+  def fences: gsub("(?<a>(^|\n)[ \t]*)(?<f>[`~]{3})"; "\(.a)\\\(.f)");
+  def cell: html | md | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ");
+  def code: html | gsub("[`\r\n]"; "'"'"'") | gsub("\\|"; "\\|");
   "\($lead)\n\n"
-  + "**Verdict:** \(.verdict)\n\n\(.summary | html)\n"
+  + "**Verdict:** \(.verdict)\n\n\(.summary | html | fences)\n"
   + (if (.findings | length) == 0 then "\nNo findings.\n"
      else "\n| Severity | Category | Finding |\n|---|---|---|\n"
        + ([.findings[] | "| \(.severity) | \(.category | cell) | \(.description | cell)\(if .file then " (`\(.file | code)\(if .line then ":\(.line)" else "" end)`)" else "" end) |"] | join("\n")) + "\n" end)

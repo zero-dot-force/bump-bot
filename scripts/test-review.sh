@@ -306,10 +306,10 @@ else fail "evidence: go modules"; fi
 reset; actions_fixture
 printf 'hidden\n' >"$t/pkg/$NEW/src/a
 b.js"
-if evidence 7 && grep -q 'control characters' "$t/work/blockers" &&
+if evidence 7 && grep -qF "actions/checkout@$NEW has file names with control characters" "$t/work/blockers" &&
   ev | grep -qF 'Not shown: the package has file names with control characters' &&
   ! ev | grep -qF 'evil.example/x")'; then
-  ok "evidence: a package with a newline in a file name is refused, with a blocker"
+  ok "evidence: a package with a newline in a file name is refused, with a blocker naming it"
 else fail "evidence: control characters in a file name"; fi
 
 reset; actions_fixture
@@ -486,6 +486,23 @@ if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &
   [ "$(body | grep -c '^<details><summary>Verdict JSON')" = 1 ]; then
   ok "post: HTML and fences in the verdict's text can't change the review's markup"
 else fail "post: markup in the verdict's text"; body >>"$t/out" 2>/dev/null || true; fi
+
+# The fields share one line of markdown, so none may rely on another's
+# escaping: a backtick in the description mustn't pair with the template's
+# and move the file name out of its code span, and a summary line mustn't
+# open a code fence that swallows the findings.
+rm -f "$t/posted.json"
+jq -n '{persona: "bump-bot-reviewer", verdict: "CHANGES_REQUESTED",
+  summary: "Looks fine.\n```\n  ~~~~ x",
+  findings: [{severity: "LOW", category: "c", description: "a ` b \\| d", file: "</details><!--", line: 3}]}' >"$t/work/verdict.json"
+# shellcheck disable=SC2016 # literal backticks
+if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  body | grep -qF '| LOW | c | a \` b \\\| d (`&lt;/details>&lt;!--:3`) |' &&
+  body | grep -qxF '\```' && body | grep -qxF '  \~~~~ x' &&
+  [ "$(body | grep -cE '^[[:space:]]*(```|~~~)')" = 2 ] &&
+  [ "$(body | grep -c '^<!-- bump-bot-reviewer')" = 1 ]; then
+  ok "post: one field's text can't move another out of its markup"
+else fail "post: composed fields"; body >>"$t/out" 2>/dev/null || true; fi
 
 rm -f "$t/posted.json"
 if ! REPO=o/r PR=7 WORK=$t/work MODE=yolo bash "$scripts/post.sh" >"$t/out" 2>&1 &&
