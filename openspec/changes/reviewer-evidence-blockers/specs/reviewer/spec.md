@@ -2,9 +2,9 @@
 
 ### Requirement: Evidence that can't be read reliably is refused
 
-When the evidence can't show a package completely, the reviewer SHALL
-post CHANGES_REQUESTED without asking the model. The review SHALL name
-the package and say why.
+When a package's files can't be listed reliably (a file name holds a
+control character), the reviewer SHALL post CHANGES_REQUESTED without
+asking the model. The review SHALL name the package and say why.
 
 #### Scenario: A file name with a newline in it
 
