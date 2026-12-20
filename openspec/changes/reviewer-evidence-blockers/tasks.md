@@ -19,3 +19,8 @@
 - [x] 2.4 Tests: the blocker names the package; markup in every field at
   once.
 - [x] 2.5 This record (#152).
+- [x] 2.6 CR and CRLF line endings in the summary can't open a code
+  fence (#159).
+- [x] 2.7 `reviewer-shadow`'s evidence requirement names the refusal as
+  its exception (#161).
+- [x] 2.8 `design.md`, including the archive order (#163).

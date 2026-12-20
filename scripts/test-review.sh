@@ -552,16 +552,18 @@ else fail "post: markup in the verdict's text"; body >>"$t/out" 2>/dev/null || t
 # The fields share one line of markdown, so none may rely on another's
 # escaping: a backtick in the description mustn't pair with the template's
 # and move the file name out of its code span, and a summary line mustn't
-# open a code fence that swallows the findings.
+# open a code fence that swallows the findings, whatever ends the line
+# (LF, CR or CRLF).
 rm -f "$t/posted.json"
 jq -n '{persona: "bump-bot-reviewer", verdict: "CHANGES_REQUESTED",
-  summary: "Looks fine.\n```\n  ~~~~ x",
+  summary: "Looks fine.\n```\n  ~~~~ x\r````y\r\n~~~z",
   findings: [{severity: "LOW", category: "c", description: "a ` b \\| d", file: "</details><!--", line: 3}]}' >"$t/work/verdict.json"
 # shellcheck disable=SC2016 # literal backticks
 if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
   body | grep -qF '| LOW | c | a \` b \\\| d (`&lt;/details>&lt;!--:3`) |' &&
   body | grep -qxF '\```' && body | grep -qxF '  \~~~~ x' &&
-  [ "$(body | grep -cE '^[[:space:]]*(```|~~~)')" = 2 ] &&
+  body | grep -qxF '\````y' && body | grep -qxF '\~~~z' &&
+  [ "$(body | tr '\r' '\n' | grep -cE '^[[:space:]]*(```|~~~)')" = 2 ] &&
   [ "$(body | grep -c '^<!-- bump-bot-reviewer')" = 1 ]; then
   ok "post: one field's text can't move another out of its markup"
 else fail "post: composed fields"; body >>"$t/out" 2>/dev/null || true; fi

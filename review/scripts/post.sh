@@ -53,7 +53,8 @@ head_sha=$(cat "$WORK/head_sha")
 #   can't pair with the template's own and move another field out of its
 #   code span.
 # - fences: a summary line can't open a code fence (``` or ~~~) that would
-#   swallow the findings.
+#   swallow the findings. A lone carriage return ends a line in markdown
+#   too, so CR and CRLF become LF first.
 # - cell: a table cell also can't break the row.
 # - code: a file name can't close its code span.
 # The JSON in <details> is safe as is: tojson writes one line, and a fence
@@ -61,7 +62,7 @@ head_sha=$(cat "$WORK/head_sha")
 body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" '
   def html: gsub("<(?<c>[A-Za-z/!?])"; "&lt;\(.c)");
   def md: gsub("\\\\"; "\\\\") | gsub("`"; "\\`");
-  def fences: gsub("(?<a>(^|\n)[ \t]*)(?<f>[`~]{3})"; "\(.a)\\\(.f)");
+  def fences: gsub("\r\n?"; "\n") | gsub("(?<a>(^|\n)[ \t]*)(?<f>[`~]{3})"; "\(.a)\\\(.f)");
   def cell: html | md | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ");
   def code: html | gsub("[`\r\n]"; "'"'"'") | gsub("\\|"; "\\|");
   "\($lead)\n\n"

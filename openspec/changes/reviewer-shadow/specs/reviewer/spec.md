@@ -16,12 +16,17 @@ The reviewer MUST review only open PRs opened by `dependabot[bot]` from a branch
 
 ### Requirement: Gather evidence without a model
 
-For each PR the reviewer MUST build the evidence deterministically from Dependabot's metadata, the PR diff, the old and new published package and their diff, and the repo's uses of the dependency. It MUST read Dependabot's metadata with the same parsing as the merge gate. Each section MUST have a size budget, and any cut MUST say how much was shown. Untrusted text MUST be fenced so it can't close its fence.
+For each PR the reviewer MUST build the evidence deterministically from Dependabot's metadata, the PR diff, the old and new published package and their diff (unless it refuses the package), and the repo's uses of the dependency. It MUST read Dependabot's metadata with the same parsing as the merge gate. Each section MUST have a size budget, and any cut MUST say how much was shown. Untrusted text MUST be fenced so it can't close its fence.
 
 #### Scenario: An action pin that doesn't match its tag
 - **GIVEN** a GitHub Actions update whose new pin is not the commit of the tag in its comment
 - **WHEN** evidence is gathered
 - **THEN** the evidence states provenance FAILED, with the tag's actual commit
+
+#### Scenario: A package whose files can't be listed reliably
+- **GIVEN** a package with a control character in a file name
+- **WHEN** evidence is gathered
+- **THEN** no diff is shown for it, and the reviewer refuses it, as `reviewer-evidence-blockers` specifies
 
 #### Scenario: An unsupported ecosystem
 - **GIVEN** a Dependabot PR for an ecosystem other than `github_actions` or `go_modules`
