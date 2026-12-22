@@ -83,8 +83,21 @@ jobs:
             echo "No eval summary: the run stopped before any fixture finished. See run.log in the artifact." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload results
+      # The artifact isn't masked: take the key out of it however the run
+      # ended, and upload nothing if a copy is left (#32).
+      - name: Scrub the key from the results
+        id: scrub
         if: always()
+        env:
+          OPENCODE_CONFIG_CONTENT: ${{ secrets.OPENCODE_CONFIG_CONTENT }}
+        run: |
+          ENMAAS_KEY="$(.eval/lib/key-from-opencode-config.sh)"
+          echo "::add-mask::$ENMAAS_KEY"
+          export ENMAAS_KEY
+          .eval/lib/scrub-key.sh "$EVAL_OUT"
+
+      - name: Upload results
+        if: always() && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reviewer-evals

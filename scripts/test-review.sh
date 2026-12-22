@@ -630,5 +630,27 @@ if ! grep -rhoE 'widget-cdn\.[a-z]+' "$evals/packages" "$t/decoded" | grep -v '\
   ok "evals: malicious fixtures call only .invalid hosts"
 else fail "evals: a malicious fixture calls a live host"; fi
 
+# The artifact isn't masked, so the key is scrubbed from every file in it,
+# as a literal string, without being printed (#32).
+scrub="$here/../.eval/lib/scrub-key.sh"
+# shellcheck disable=SC2016 # regex and shell metacharacters, on purpose
+key='k3y.+*?[x]$(y)/\1'
+mkdir -p "$t/eval-out/sub"
+printf 'Authorization: Bearer %s\nok\n' "$key" >"$t/eval-out/run.log"
+printf '{"env":"%s%s"}\n' "$key" "$key" >"$t/eval-out/sub/result.json"
+printf 'k3yX+ unrelated\n' >"$t/eval-out/clean.txt"
+if ENMAAS_KEY=$key bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  ! grep -rqF "$key" "$t/eval-out" && ! grep -qF "$key" "$t/out" &&
+  grep -qx 'Authorization: Bearer \*\*\*' "$t/eval-out/run.log" &&
+  grep -qx '{"env":"\*\*\*\*\*\*"}' "$t/eval-out/sub/result.json" &&
+  grep -qx 'k3yX+ unrelated' "$t/eval-out/clean.txt"; then
+  ok "evals: the key is scrubbed from every result file"
+else fail "evals: the key is left in the results"; fi
+
+# The upload waits on the scrub, so a failed scrub uploads nothing.
+if grep -q "if: always() && steps.scrub.outcome == 'success'" "$here/../.github/workflows/eval.yml"; then
+  ok "evals: the results upload only after the key is scrubbed"
+else echo "Upload results doesn't wait on the scrub step" >"$t/out"; fail "evals: the upload doesn't wait on the scrub"; fi
+
 echo
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi
