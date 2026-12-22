@@ -129,7 +129,7 @@ The breaker only works while the gate runs. Auto-merge is state on the PR: if th
 
 To override a live rejection, dismiss the review, then approve and merge the PR yourself. The gate won't merge it for you: it needs the reviewer's approval of the head, and the reviewer counts a dismissed review of the head as done, so it doesn't review that commit again. Dependabot's next push gets a fresh review. A rejection for insufficient evidence, such as a diff over the reviewer's budget, needs this every time, because a rebase brings the same diff back. A PR reviewed only in shadow mode is reviewed again when its repo switches to live.
 
-To stop a live approval, dismiss it. The gate then no longer sees an approval of the head, so its next run turns auto-merge off (a dismissal starts a gate run), and the reviewer doesn't review that commit again.
+To stop a live approval, dismiss it. The gate then no longer sees an approval of the head, so its next run turns auto-merge off, and the reviewer doesn't review that commit again. An in-repo gate that listens for `pull_request_review` events runs on the dismissal; a gate run from another repository waits for its next hourly run. To stop the merge at once, also turn auto-merge off by hand.
 
 Start a repo in `shadow` and read its verdicts before switching it to `live`. The [evals](#evals) run nightly against the same agent and command.
 
