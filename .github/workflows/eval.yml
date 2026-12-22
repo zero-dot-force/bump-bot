@@ -57,7 +57,7 @@ jobs:
       - name: Cache eval driver
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/bump-bot-eval/eval-infra-*
+          path: ${{ env.EVAL_DRIVER_DIR }}
           key: bump-bot-eval-driver-${{ hashFiles('.eval/lib/pins.sh', '.eval/lib/prepare-eval-env.sh') }}
 
       - name: Run the fixtures

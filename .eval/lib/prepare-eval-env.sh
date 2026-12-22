@@ -10,11 +10,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=.eval/lib/pins.sh
 . "$here/lib/pins.sh"
 
-model_id="${EVAL_MODEL:-enmaas/rits/zai-org/glm-5-3}"
-cache="${EVAL_CACHE:-$HOME/.cache/bump-bot-eval}"
 real_config="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-driver="$cache/eval-infra-$EVAL_DRIVER_SHA"
+driver=$EVAL_DRIVER_DIR
 if [ ! -f "$driver/.eval-ready" ]; then
   rm -rf "$driver"
   git init -q "$driver"
@@ -24,7 +22,7 @@ if [ ! -f "$driver/.eval-ready" ]; then
   touch "$driver/.eval-ready"
 fi
 
-xdg="$cache/xdg"
+xdg="$EVAL_CACHE/xdg"
 rm -rf "$xdg"
 mkdir -p "$xdg/opencode"
 
@@ -36,6 +34,6 @@ for entry in "$real_config"/*; do
   [ "$name" = opencode ] || ln -s "$entry" "$xdg/$name"
 done
 
-sed -e "s|__MODEL__|$model_id|g" "$here/opencode/opencode.json.tmpl" >"$xdg/opencode/opencode.json"
+sed -e "s|__MODEL__|$EVAL_MODEL|g" "$here/opencode/opencode.json.tmpl" >"$xdg/opencode/opencode.json"
 
 echo "$xdg"

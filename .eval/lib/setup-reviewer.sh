@@ -35,7 +35,7 @@ mkdir -p "$fake/bin" "$fake/api" "$fake/tags" "$fake/pkg" "$fake/clone" "$fake/w
 . "$root/scripts/fakes.sh"
 install_fakes "$fake/bin"
 
-api() { cat >"$fake/api/$(echo "$1" | tr '/?&=' '____').json"; }
+api() { cat >"$fake/api/$(fake_api_path "$1").json"; }
 api "repos/$REPO/pulls/$PR" <"$c/pr.json"
 jq -n --rawfile m "$c/commit.txt" '{commit: {message: $m}}' | api "repos/$REPO/commits/$HEAD"
 cp "$c/pr.diff" "$fake/api/pr-diff-$PR"

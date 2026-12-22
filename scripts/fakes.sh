@@ -11,9 +11,17 @@
 #   $FAKE/tags/<owner>_<repo>                git ls-remote --tags output
 #   $FAKE/pkg/<sha or version>/              package trees for curl and go
 # Point evidence.sh at them with GIT=fakegit CURL=fakecurl GO=fakego.
+
+# fake_api_path PATH: the file name, without .json, that answers `gh api
+# PATH`. The one transform for every writer of $FAKE/api and every fake gh
+# that reads it; install_fakes copies it into the fake gh (#38).
+fake_api_path() { echo "$1" | tr '/?&=' '____'; }
+
 install_fakes() {
-cat >"$1/gh" <<'EOF'
-#!/usr/bin/env bash
+{
+echo '#!/usr/bin/env bash'
+declare -f fake_api_path
+cat <<'EOF'
 case $1 in
   pr) # gh pr diff N -R repo
     cat "$FAKE/api/pr-diff-$3" ;;
@@ -38,12 +46,13 @@ case $1 in
       echo "https://github.com/$path#review"
       exit 0
     fi
-    f=$FAKE/api/$(echo "$path" | tr '/?&=' '____').json
+    f=$FAKE/api/$(fake_api_path "$path").json
     [ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
     jq -r "$jq_expr" "$f" ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 EOF
+} >"$1/gh"
 
 # git ls-remote --tags URL refs...: answers from $FAKE/tags/<owner_repo>.
 cat >"$1/fakegit" <<'EOF'

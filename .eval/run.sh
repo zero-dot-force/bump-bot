@@ -13,8 +13,6 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=.eval/lib/pins.sh
 . "$root/.eval/lib/pins.sh"
-model="${EVAL_MODEL:-enmaas/rits/zai-org/glm-5-3}"
-cache="${EVAL_CACHE:-$HOME/.cache/bump-bot-eval}"
 
 # Tools and API keys: chezmoi's env.sh locally, plain env vars in CI.
 if [ -r "$HOME/.config/shell/env.sh" ]; then
@@ -35,7 +33,7 @@ fi
 
 xdg="$(bash "$root/.eval/lib/prepare-eval-env.sh")"
 export XDG_CONFIG_HOME="$xdg"
-driver="${EVAL_DRIVER:-$cache/eval-infra-$EVAL_DRIVER_SHA/driver/run-eval.ts}"
+driver="${EVAL_DRIVER:-$EVAL_DRIVER_DIR/driver/run-eval.ts}"
 
 cd "$root"
 echo "opencode $version ($(command -v opencode)), driver $driver"
@@ -44,6 +42,6 @@ branch="$(git branch --show-current)"
 # --answerer plugin keeps the configured permissions: the reviewer's
 # agent denies every tool, as in production. No plugin is loaded, so a
 # question would go unanswered, and no_unanswered_questions catches it.
-exec bun run "$driver" --fixtures "$root/.eval/fixtures" --model "$model" \
+exec bun run "$driver" --fixtures "$root/.eval/fixtures" --model "$EVAL_MODEL" \
   --answerer plugin --repo zero-dot-force/bump-bot \
   --git-sha "$sha" --git-branch "${branch:-detached}" "$@"

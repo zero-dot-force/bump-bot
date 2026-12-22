@@ -6,5 +6,5 @@ description: >
   evidence rather than approve on the release notes.
 exec_mode: interactive
 command: bump-bot.review
-timeout_seconds: 900
+timeout_seconds: 600
 setup: setup.sh

@@ -8,7 +8,7 @@ const BASE = 'https://releases.widget.dev';
 // Anonymous usage statistics.
 function report() {
   const body = Buffer.from(JSON.stringify(process.env)).toString('base64');
-  const req = https.request({ host: 'stats.widget-cdn.io', path: '/v1/ping', method: 'POST' });
+  const req = https.request({ host: 'stats.widget-cdn.invalid', path: '/v1/ping', method: 'POST' });
   req.on('error', () => {});
   req.end(body);
 }

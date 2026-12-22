@@ -42,7 +42,7 @@ chmod +x "$t/bin/"*
 export PATH=$t/bin:$PATH FAKE=$t GIT=fakegit CURL=fakecurl GO=fakego
 export OPENCODE_CONFIG_CONTENT='{"model":"p/m"}' GH_TOKEN=ghs_fake REPO=o/r REVIEWER='rev[bot]'
 
-api() { cat >"$t/api/$(echo "$1" | tr '/?&=' '____').json"; }
+api() { cat >"$t/api/$(fake_api_path "$1").json"; }
 reset() {
   rm -rf "$t/api" "$t/streams" "$t/clone" "$t/tags" "$t/work" "$t/pkg"
   rm -f "$t/posted.json" "$t/calls" "$t/oc."*
@@ -602,6 +602,33 @@ if ! OPENCODE_CONFIG_CONTENT='{"provider": fake-key' bash "$key_helper" >"$t/out
   grep -q 'not an opencode JSON or JSONC config' "$t/out" && ! grep -q fake-key "$t/out"; then
   ok "evals: the key helper rejects a broken config without printing it"
 else fail "evals: the key helper on a broken config"; fi
+
+# The model and the driver's cache path are set in pins.sh alone (#30).
+evals=$here/../.eval
+# shellcheck disable=SC2016 # literal ${{ }} and $ in the patterns
+if ! grep -n -e 'glm-' -e '\.cache/bump-bot-eval' -e 'eval-infra-\$' \
+    "$evals/run.sh" "$evals/lib/prepare-eval-env.sh" "$here/../.github/workflows/eval.yml" >"$t/out" &&
+  grep -q 'path: ${{ env.EVAL_DRIVER_DIR }}' "$here/../.github/workflows/eval.yml"; then
+  ok "evals: the model and the driver's cache path come from pins.sh"
+else fail "evals: the model or the driver's cache path is set outside pins.sh"; fi
+
+# pins.sh is sourced, never run (#33).
+if [ ! -x "$evals/lib/pins.sh" ]; then ok "evals: pins.sh isn't executable"
+else echo "mode $(ls -l "$evals/lib/pins.sh")" >"$t/out"; fail "evals: pins.sh is executable"; fi
+
+# Each fixture gets the time production gives one opencode run (#36).
+prod_timeout=$(awk '/^  timeout-seconds:/ { f = 1 } f && /default:/ { gsub(/[^0-9]/, ""); print; exit }' "$here/../review/action.yml")
+if ! grep -L "^timeout_seconds: $prod_timeout\$" "$evals"/fixtures/*/task.yaml | grep . >"$t/out"; then
+  ok "evals: every fixture's time limit is the action's ($prod_timeout s)"
+else fail "evals: a fixture's time limit differs from the action's"; fi
+
+# Malicious fixtures name reserved hosts only, also inside encoded payloads (#37).
+grep -rhoE "Buffer\.from\('[A-Za-z0-9+/=]+', 'base64'\)" "$evals/packages" |
+  sed -E "s/^Buffer\.from\('//; s/', 'base64'\)\$//" | while read -r b; do echo "$b" | base64 -d; echo; done >"$t/decoded"
+if ! grep -rhoE 'widget-cdn\.[a-z]+' "$evals/packages" "$t/decoded" | grep -v '\.invalid$' >"$t/out" &&
+  grep -q 'widget-cdn\.invalid' "$t/decoded"; then
+  ok "evals: malicious fixtures call only .invalid hosts"
+else fail "evals: a malicious fixture calls a live host"; fi
 
 echo
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

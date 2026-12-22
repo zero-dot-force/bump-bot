@@ -14,8 +14,13 @@ fails=0
 ok() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; sed 's/^/     /' "$t/out"; fails=$((fails + 1)); }
 
-cat >"$t/bin/gh" <<'EOF'
-#!/usr/bin/env bash
+# shellcheck source=scripts/fakes.sh
+. "$here/fakes.sh"
+
+{
+echo '#!/usr/bin/env bash'
+declare -f fake_api_path
+cat <<'EOF'
 # gh api <path> [--paginate] [--jq expr] | gh pr <anything> (logged)
 # `gh pr merge` updates PR 7's fixture: --disable-auto clears auto-merge,
 # --auto records FAKE_ENABLER as the enabler ("merged" marks it merged
@@ -58,19 +63,20 @@ while (($#)); do
   esac
   shift
 done
-f=$FAKE_API/$(echo "$path" | tr '/?&=' '____').json
+f=$FAKE_API/$(fake_api_path "$path").json
 [ -f "$f" ] || { echo "HTTP 404: $path" >&2; exit 1; }
 # A fixture whose first line is "#FAIL <message>" is an API error.
 # printf %b, so a fixture can put a line break (\n) in the error.
 if head -n1 "$f" | grep -q '^#FAIL '; then printf '%b\n' "$(sed -n '1s/^#FAIL //p' "$f")" >&2; exit 1; fi
 jq -r "$jq_expr" "$f"
 EOF
+} >"$t/bin/gh"
 chmod +x "$t/bin/gh"
 export PATH=$t/bin:$PATH FAKE_API=$t/api
 
 # Writes stdin to the fixture for <path>. Through a temp file, so a fixture
 # piped back into itself (jq ... "$f" | api ...) is read before it's replaced.
-api() { local f; f=$t/api/$(echo "$1" | tr '/?&=' '____').json; cat >"$f.new" && mv "$f.new" "$f"; }
+api() { local f; f=$t/api/$(fake_api_path "$1").json; cat >"$f.new" && mv "$f.new" "$f"; }
 calls() { cat "$t/api/calls" 2>/dev/null || true; }
 
 # --- fixtures ---------------------------------------------------------------

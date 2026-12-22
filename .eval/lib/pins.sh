@@ -14,3 +14,12 @@ EVAL_OPENCODE_VERSION=1.19.0
 # (eval-infra#70).
 EVAL_DRIVER_URL=https://github.com/unbound-force/eval-infra.git
 EVAL_DRIVER_SHA=e5687b3f760986f6840dc6e84374ebf125c40898
+
+# The model under test, and where the driver is cached. Both can be
+# overridden from the environment. run.sh passes EVAL_MODEL as --model and
+# prepare-eval-env.sh writes it into the eval's opencode config, so the two
+# can't disagree. EVAL_DRIVER_DIR is the one place the cache path is built;
+# eval.yml caches it.
+EVAL_MODEL=${EVAL_MODEL:-enmaas/rits/zai-org/glm-5-3}
+EVAL_CACHE=${EVAL_CACHE:-$HOME/.cache/bump-bot-eval}
+EVAL_DRIVER_DIR=$EVAL_CACHE/eval-infra-$EVAL_DRIVER_SHA
