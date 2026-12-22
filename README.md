@@ -121,13 +121,15 @@ The breaker only works while the gate runs. Auto-merge is state on the PR: if th
 
 [`review`](review/action.yml) is a composite action that reviews the open Dependabot PRs in one repository. For each PR that its identity hasn't reviewed at the current head:
 
-1. **Evidence**, with no model involved. It reads Dependabot's metadata and the PR diff, downloads the old and new published package and diffs them, checks that each new action pin is the commit of the tag it names, and finds where the repo uses the dependency. Generated, vendored and license-metadata files get line counts only. The package diff runs in order of what runs (the entry point, then source, then tests, then documentation). Each section has a size budget, and a cut says so; a cut package diff also lists every file it left out, by kind. Supported ecosystems: `github_actions` and `go_modules`. Other PRs are skipped.
-2. **Verdict.** opencode runs the `bump-bot.review` command with the [`bump-bot-reviewer`](review/opencode/agents/bump-bot-reviewer.md) agent in a fresh directory that holds only the agent, the command and the evidence. The agent denies every tool, and the run gets no GitHub token. The answer must be a Divisor persona verdict (`unbound-force/unbound-force` `.uf/schemas/review-verdict/v2.0.0`, `personaVerdict`). A run fails if a tool ran, the stream had an error, or there's no answer. An answer that isn't a valid verdict gets one retry in the same session.
+1. **Evidence**, with no model involved. It reads Dependabot's metadata and the PR diff, downloads the old and new published package and diffs them, checks that each new action pin is the commit of the tag it names, and finds where the repo uses the dependency. A reusable workflow's pin is diffed across its whole repository, starting with the workflow file, because the workflow can run anything there. Generated, vendored and license-metadata files get line counts only. The package diff runs in order of what runs (the entry point, then source, then tests, then documentation). Each section has a size budget, and a cut says so; a cut package diff also lists every file it left out, by kind. Supported ecosystems: `github_actions` and `go_modules`. Other PRs are skipped.
+2. **Verdict.** If the evidence can't be read reliably, such as a package with control characters in its file names, the reviewer refuses it: the verdict is CHANGES_REQUESTED, with one HIGH `insufficient-evidence` finding per refused package, and the model doesn't run. Otherwise opencode runs the `bump-bot.review` command with the [`bump-bot-reviewer`](review/opencode/agents/bump-bot-reviewer.md) agent in a fresh directory that holds only the agent, the command and the evidence. The agent denies every tool, and the run gets no GitHub token. The answer must be a Divisor persona verdict (`unbound-force/unbound-force` `.uf/schemas/review-verdict/v2.0.0`, `personaVerdict`). A run fails if a tool ran, the stream had an error, or there's no answer. An answer that isn't a valid verdict gets one retry in the same session.
 3. **Post.** The verdict is posted as a review of the head commit, as the `mode` input says:
    - `shadow` (the default): a COMMENT review. It approves nothing, and the merge gate ignores it.
    - `live`: APPROVED becomes an APPROVE review, which the [merge gate](#merge-gate) acts on once the PR's cooldown has passed. CHANGES_REQUESTED becomes a REQUEST_CHANGES review, so the PR doesn't merge on its own.
 
 To override a live rejection, dismiss the review, then approve and merge the PR yourself. The gate won't merge it for you: it needs the reviewer's approval of the head, and the reviewer counts a dismissed review of the head as done, so it doesn't review that commit again. Dependabot's next push gets a fresh review. A rejection for insufficient evidence, such as a diff over the reviewer's budget, needs this every time, because a rebase brings the same diff back. A PR reviewed only in shadow mode is reviewed again when its repo switches to live.
+
+To stop a live approval, dismiss it. The gate then no longer sees an approval of the head, so its next run turns auto-merge off (a dismissal starts a gate run), and the reviewer doesn't review that commit again.
 
 Start a repo in `shadow` and read its verdicts before switching it to `live`. The [evals](#evals) run nightly against the same agent and command.
 
@@ -161,7 +163,6 @@ jobs:
           # The run needs no more than this, whatever the App is granted.
           permission-contents: read
           permission-pull-requests: write
-          permission-checks: read
       - uses: zero-dot-force/bump-bot/review@<sha> # <tag>
         with:
           repository: my-org/my-repo
@@ -171,10 +172,12 @@ jobs:
           mode: shadow # live once you trust its verdicts
 ```
 
-The App needs pull requests write (to post reviews), checks read, and contents on the target repo:
+The App needs pull requests write (to post reviews) and contents on the target repo:
 
 - **Shadow:** contents read.
 - **Live, where the branch requires an approving review:** contents write. GitHub counts approvals only from accounts with write access, and it judges the App by its installation, not by the token a run uses. Keep each run's token at contents read, as above.
+
+`BUMP_BOT_APP_CLIENT_ID` holds the App's Client ID, the `Iv1.` or `Iv23.` string on its settings page, not its numeric App ID.
 
 `opencode-config` is a full opencode config (provider, model, API key), as gaze's AI report takes it. It reaches only the opencode run.
 

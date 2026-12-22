@@ -2,7 +2,8 @@ name: bump-bot reviewer
 description: >-
   Reviews the open Dependabot PRs in one repository: gathers evidence from the
   published packages, runs the bump-bot-reviewer opencode agent with no tools,
-  and posts its verdict. In shadow mode the review is a COMMENT that counts
+  and posts its verdict. Evidence that can't be read reliably is refused with
+  CHANGES_REQUESTED, without running the agent. In shadow mode the review is a COMMENT that counts
   for nothing; in live mode it approves or requests changes.
 
 inputs:
