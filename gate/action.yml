@@ -13,10 +13,17 @@ inputs:
     required: true
   github-token:
     description: >-
-      A token with contents write and pull requests write on the repository.
-      The merge is performed as this identity, so use a GitHub App
-      installation token: a merge enabled with GITHUB_TOKEN starts no push
-      workflows on the base branch.
+      A token with contents write and pull requests write on the repository,
+      plus workflows write to turn auto-merge on for a PR that changes a
+      workflow file (a GitHub Actions bump). The merge is performed as this
+      identity, so use a GitHub App installation token: a merge enabled with
+      GITHUB_TOKEN starts no push workflows on the base branch.
+      What the gate calls: the repo's merge settings, the base branch's
+      rulesets and branch protection, the dependency-graph compare API, and
+      the PR with its commits and reviews (all reads), then turning
+      auto-merge on or off. An App token with exactly these permissions
+      made every read and turned auto-merge on, live, on 2026-12-16. It
+      needs no checks or administration permission.
     required: true
   gate-login:
     description: >-

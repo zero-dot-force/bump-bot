@@ -15,6 +15,9 @@ set -euo pipefail
 
 case "${MODE:-shadow}" in
   shadow) counts='true' ;;
+  # The merge gate's condition 4 (gate/scripts/facts.sh) reads the
+  # reviewer's latest review among these same states; keep them identical
+  # (scripts/test-review.sh checks).
   live) counts='(.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))' ;;
   *) echo "::error::mode '$MODE' isn't supported; use shadow or live" >&2; exit 1 ;;
 esac

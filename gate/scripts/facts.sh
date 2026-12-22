@@ -72,6 +72,8 @@ else
 fi
 
 # 4. The reviewer's latest review approves the head SHA.
+# review/scripts/select.sh counts a head as reviewed in live mode in these
+# same states; keep them identical (scripts/test-review.sh checks).
 reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]' | jq -s .)
 last=$(jq -c --arg r "$REVIEWER" \
   '[.[] | select(.user.login == $r and (.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))] | last // empty' <<<"$reviews")

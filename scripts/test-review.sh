@@ -499,6 +499,18 @@ got=$(MODE=shadow bash "$scripts/select.sh" 2>"$t/out" | tr '\n' ' ')
 if [ "$got" = "5 " ]; then
   ok "select: shadow counts any review of the head"
 else echo "got: $got" >>"$t/out"; fail "select: shadow"; fi
+if ! got=$(MODE=yolo bash "$scripts/select.sh" 2>"$t/out") && [ -z "$got" ] &&
+  grep -q "::error::mode 'yolo' isn't supported" "$t/out"; then
+  ok "select: an unknown mode is refused before any PR is selected"
+else echo "got: $got" >>"$t/out"; fail "select: unknown mode"; fi
+
+# Live mode counts a head as reviewed in exactly the states the merge gate
+# reads the reviewer's latest review from (#49).
+sel_states=$(grep -o '\.state | IN([^)]*)' "$scripts/select.sh")
+gate_states=$(grep -o '\.state | IN([^)]*)' "$here/../gate/scripts/facts.sh")
+if [ -n "$sel_states" ] && [ "$sel_states" = "$gate_states" ]; then
+  ok "select: live counts the review states the merge gate reads"
+else printf 'select: %s\ngate: %s\n' "$sel_states" "$gate_states" >"$t/out"; fail "select: live review states drifted from the merge gate"; fi
 
 # --- post -------------------------------------------------------------------
 

@@ -159,6 +159,9 @@ pkg_diff() {
   if [ -n "$odd" ]; then
     # Name the package: in a grouped update, the blocker is the only record
     # of which one was refused.
+    # Blockers are for evidence gaps a package's publisher can create, which
+    # the model can't be shown. A download that fails is disclosed to the
+    # model instead (see MISSING below, and #154).
     echo "$name has file names with control characters in them (such as a newline), which the package diff can't show; this evidence is incomplete" >>"$WORK/blockers"
     echo "### Source diff"
     echo
