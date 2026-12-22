@@ -23,7 +23,7 @@
 
 ## 4. After merge
 
-- [ ] 4.1 Pin dependency-ops' reviewer to the merge commit.
-- [ ] 4.2 Read the next shadow verdicts on action bumps cut by the
+- [x] 4.1 Pin dependency-ops' reviewer to the merge commit.
+- [x] 4.2 Read the next shadow verdicts on action bumps cut by the
   budget, and check that a cut leaving out only tests and docs no
   longer causes a rejection by itself.
