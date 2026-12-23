@@ -116,4 +116,6 @@ The record documents validation already run on the head being merged:
   it — both still pass against the new copy.
 - **Static checks**: `shellcheck` over `.eval/`.
 - **CI on the documented head**: the `test` and `Name guard` checks are
-  green on the head this record documents.
+  green on the head this record documents,
+  `6dfb7f8d230af78d138bcf1a2e760a5a98c4f430`: `test` in CI run
+  51414625289, `Name guard` in run 51414624881.

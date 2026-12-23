@@ -29,6 +29,10 @@ Both are fixed upstream in unbound-force/unbound-force#1709, merged as
 
 ## Capabilities
 
+### New Capabilities
+
+None.
+
 ### Modified Capabilities
 
 - `reviewer`: the key extraction requirement now covers a missing tool.
@@ -67,7 +71,8 @@ re-mirror replaces.
 
 **Assessment**: PASS — the regression checks run in the repo's existing
 review test script; the `test` and `Name guard` CI checks are green on
-the head this record documents.
+the head this record documents, `6dfb7f8` (runs 51414625289 and
+51414624881).
 
 ### 5. Security by Default
 

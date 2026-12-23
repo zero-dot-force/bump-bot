@@ -43,7 +43,9 @@ exists to close. The directory is workflow-created and bounded
 (`$RUNNER_TEMP/eval-out`), so the walk is not a denial-of-service surface.
 Rollback: revert the workflow step; the artifact reverts to unmasked (the
 pre-existing state). Validated by the regression check that plants the key
-in three files, including a nested one, and requires all three scrubbed.
+in two files, `run.log` and the nested `sub/result.json` (twice), requires
+both scrubbed, and requires a third file holding only a near-miss prefix,
+`clean.txt`, to stay byte-identical.
 
 **Upload nothing when any copy remains.** The upload step's condition
 became `if: always() && steps.scrub.outcome == 'success'`. The previous

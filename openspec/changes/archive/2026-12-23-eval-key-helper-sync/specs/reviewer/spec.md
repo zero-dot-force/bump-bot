@@ -12,6 +12,13 @@ When a tool the extraction needs is missing, the run SHALL fail with a
 message that names the tool, not the config, and SHALL NOT print any part
 of the secret.
 
+Previously: the requirement covered JSON, JSONC and a parse failure only,
+and its last sentence was "On parse failure the run SHALL fail with a
+message that blames the config and SHALL NOT print any part of the
+secret." Nothing covered a missing tool, so a missing bun or jq failed
+with the parse-failure message, blaming the config. The "A tool is
+missing" scenario is new; the other two are unchanged.
+
 #### Scenario: The org secret is JSONC
 
 - **GIVEN** the org secret with comments and trailing commas
