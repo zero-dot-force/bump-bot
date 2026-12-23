@@ -671,6 +671,18 @@ if ENMAAS_KEY=$key bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
   ok "evals: the key is scrubbed from every result file"
 else fail "evals: the key is left in the results"; fi
 
+# A \E in the key doesn't end the quoting: perl quotemeta's the whole
+# interpolated value, backslash included, so .* stays literal and the
+# control line, which .* would match, is left alone (#195).
+# shellcheck disable=SC2016 # a literal backslash-E, on purpose
+key='k3y\E.*'
+rm -rf "$t/eval-out" && mkdir -p "$t/eval-out"
+printf 'Bearer %s\nk3yX unrelated\n' "$key" >"$t/eval-out/run.log"
+if ENMAAS_KEY=$key bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  [ "$(cat "$t/eval-out/run.log")" = "$(printf 'Bearer ***\nk3yX unrelated')" ]; then
+  ok "evals: a key holding \\E is still scrubbed as a literal"
+else fail "evals: a key holding \\E isn't scrubbed as a literal"; fi
+
 # The upload waits on the scrub, so a failed scrub uploads nothing.
 if grep -q "if: always() && steps.scrub.outcome == 'success'" "$here/../.github/workflows/eval.yml"; then
   ok "evals: the results upload only after the key is scrubbed"
