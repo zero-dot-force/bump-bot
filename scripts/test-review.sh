@@ -615,6 +615,18 @@ if ! OPENCODE_CONFIG_CONTENT='{"provider": fake-key' bash "$key_helper" >"$t/out
   ok "evals: the key helper rejects a broken config without printing it"
 else fail "evals: the key helper on a broken config"; fi
 
+# A missing tool is named, not blamed on the config (#44).
+for tool in bun jq; do
+  mkdir "$t/no-$tool"
+  for other in bun jq; do
+    [ "$other" = "$tool" ] || ln -s "$(command -v "$other")" "$t/no-$tool/$other"
+  done
+  if ! OPENCODE_CONFIG_CONTENT=$jsonc PATH="$t/no-$tool" "$BASH" "$key_helper" >"$t/out" 2>&1 &&
+    grep -q "^$tool is not installed" "$t/out" && ! grep -q fake-key "$t/out"; then
+    ok "evals: the key helper names a missing $tool"
+  else fail "evals: the key helper without $tool"; fi
+done
+
 # The model and the driver's cache path are set in pins.sh alone (#30).
 evals=$here/../.eval
 # shellcheck disable=SC2016 # literal ${{ }} and $ in the patterns
