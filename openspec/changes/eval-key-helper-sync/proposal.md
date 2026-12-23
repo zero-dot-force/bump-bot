@@ -37,3 +37,52 @@ Both are fixed upstream in unbound-force/unbound-force#1709, merged as
 
 The nightly eval reads the same key from the same secret. Only the error
 messages for a missing tool or a misshapen config change.
+
+## Constitution Alignment
+
+Assessed against the Unbound Force org constitution.
+
+### 1. Autonomous Collaboration
+
+**Assessment**: PASS — the re-mirror fixes the two defects the review of
+PR #41 filed (#43, #44) the way that review prescribed: fixed upstream in
+unbound-force/unbound-force#1709, mirrored back byte for byte. This
+change records it.
+
+### 2. Composability First
+
+**Assessment**: PASS — the helper stays a single standalone script,
+re-used verbatim from its canonical upstream copy; no component rewrites
+another's contract, and the mirror rule keeps the two repos from forking.
+
+### 3. Observable Quality
+
+**Assessment**: PASS — the failure mode of #44 (a missing tool misreported
+as a bad secret) is covered by regression checks in
+`scripts/test-review.sh`: a missing bun and a missing jq are each named,
+the key is never printed, and both fail on the `e967182` copy this
+re-mirror replaces.
+
+### 4. Testability
+
+**Assessment**: PASS — the regression checks run in the repo's existing
+review test script; the `test` and `Name guard` CI checks are green on
+the head this record documents.
+
+### 5. Security by Default
+
+**Assessment**: PASS — the tool preflight runs before the first
+stderr-suppressed parse step, so the suppression that keeps the key out
+of the logs no longer hides a missing tool; errors name the problem and
+never print anything from the config.
+
+Gatekeeping Integrity: no gate changes — the re-mirror only sharpens the
+helper's error messages; the change carries validation evidence (the two
+missing-tool regression checks plus the green CI runs above).
+
+### Development Workflow: Cross-Repo Documentation
+
+Purely internal: the re-mirror changes a CI helper's error messages and
+adds this change record; no user-facing behavior, CLI, or workflow
+changes, so the constitution's website-tracker requirement does not
+apply (the exemption for CI-only changes).
