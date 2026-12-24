@@ -690,10 +690,57 @@ if ENMAAS_KEY=$key bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
   ok "evals: a key holding \\E is still scrubbed as a literal"
 else fail "evals: a key holding \\E isn't scrubbed as a literal"; fi
 
-# The upload waits on the scrub, so a failed scrub uploads nothing.
-if grep -q "if: always() && steps.scrub.outcome == 'success'" "$here/../.github/workflows/eval.yml"; then
+# A key holding a newline is scrubbed too (#186).
+key=$(printf 'k3y-top\nk3y-bottom')
+rm -rf "$t/eval-out" && mkdir -p "$t/eval-out"
+printf 'Bearer %s\nk3y-top alone\n' "$key" >"$t/eval-out/run.log"
+if ENMAAS_KEY=$key bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  [ "$(cat "$t/eval-out/run.log")" = "$(printf 'Bearer ***\nk3y-top alone')" ]; then
+  ok "evals: a key holding a newline is scrubbed"
+else fail "evals: a key holding a newline is left in the results"; fi
+
+# A key that is set but not exported still reaches perl (#184).
+rm -rf "$t/eval-out" && mkdir -p "$t/eval-out"
+printf 'Bearer k3y-local\nok\n' >"$t/eval-out/run.log"
+# shellcheck disable=SC2016 # expanded by the inner bash
+if env -u ENMAAS_KEY bash -c 'ENMAAS_KEY=k3y-local; . "$0" "$1"' "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  [ "$(cat "$t/eval-out/run.log")" = "$(printf 'Bearer ***\nok')" ]; then
+  ok "evals: an unexported key is still scrubbed as itself"
+else fail "evals: an unexported key reaches the scrub empty"; fi
+
+# Anything but a regular file or a directory stops the scrub (#188).
+rm -rf "$t/eval-out" && mkdir -p "$t/eval-out"
+printf 'Bearer k3y-link\n' >"$t/linked.log"
+ln -s "$t/linked.log" "$t/eval-out/run.log"
+if ! ENMAAS_KEY=k3y-link bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  grep -q "^not a regular file" "$t/out" && ! grep -q k3y-link "$t/out"; then
+  ok "evals: a symlink in the results stops the scrub"
+else fail "evals: a symlink in the results isn't caught"; fi
+
+# Without perl the scrub stops and says so (#185).
+mkdir "$t/no-perl"
+if ! ENMAAS_KEY=k3y PATH="$t/no-perl" "$BASH" "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  grep -q "^perl is not on PATH" "$t/out"; then
+  ok "evals: the scrub names a missing perl"
+else fail "evals: the scrub without perl"; fi
+
+# The upload and the job summary wait on the scrub, so a failed scrub
+# uploads and shows nothing (#183, #187).
+evalwf=$here/../.github/workflows/eval.yml
+upload_if=$(yq '.jobs.eval.steps[] | select(.name == "Upload results") | .if' "$evalwf")
+if [ "$upload_if" = "always() && steps.scrub.outcome == 'success'" ]; then
   ok "evals: the results upload only after the key is scrubbed"
-else echo "Upload results doesn't wait on the scrub step" >"$t/out"; fail "evals: the upload doesn't wait on the scrub"; fi
+else echo "Upload results if: $upload_if" >"$t/out"; fail "evals: the upload doesn't wait on the scrub"; fi
+order=$(yq '[.jobs.eval.steps[].name] | join("|")' "$evalwf")
+summary_scrub=$(yq '.jobs.eval.steps[] | select(.name == "Write job summary") | .env.SCRUB' "$evalwf")
+case "$order" in
+  *"Scrub the key from the results|Write job summary"*) summary_after=yes ;;
+  *) summary_after=no ;;
+esac
+# shellcheck disable=SC2016 # a literal workflow expression
+if [ "$summary_after" = yes ] && [ "$summary_scrub" = '${{ steps.scrub.outcome }}' ]; then
+  ok "evals: the job summary is written after the scrub, from its outcome"
+else echo "steps: $order; summary SCRUB: $summary_scrub" >"$t/out"; fail "evals: the job summary reads ahead of the scrub"; fi
 
 echo
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

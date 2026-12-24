@@ -74,15 +74,6 @@ jobs:
           mkdir -p "$EVAL_OUT"
           .eval/run.sh ${ONLY:+--only "$ONLY"} --output "$EVAL_OUT" 2>&1 | tee "$EVAL_OUT/run.log"
 
-      - name: Write job summary
-        if: always()
-        run: |
-          if [ -f "$EVAL_OUT/eval-summary.md" ]; then
-            cat "$EVAL_OUT/eval-summary.md" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No eval summary: the run stopped before any fixture finished. See run.log in the artifact." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       # The artifact isn't masked: take the key out of it however the run
       # ended, and upload nothing if a copy is left (#32).
       - name: Scrub the key from the results
@@ -95,6 +86,20 @@ jobs:
           echo "::add-mask::$ENMAAS_KEY"
           export ENMAAS_KEY
           .eval/lib/scrub-key.sh "$EVAL_OUT"
+
+      # After the scrub, and only from scrubbed results (#183).
+      - name: Write job summary
+        if: always()
+        env:
+          SCRUB: ${{ steps.scrub.outcome }}
+        run: |
+          if [ "$SCRUB" != success ]; then
+            echo "No eval summary or artifact: the key scrub didn't succeed, so the results are withheld." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$EVAL_OUT/eval-summary.md" ]; then
+            cat "$EVAL_OUT/eval-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No eval summary: the run stopped before any fixture finished. See run.log in the artifact." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload results
         if: always() && steps.scrub.outcome == 'success'

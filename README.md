@@ -183,7 +183,7 @@ The App needs pull requests write (to post reviews) and contents on the target r
 
 ## Development
 
-Tools are pinned in `mise.toml`.
+Tools are pinned in `mise.toml`. The tests and the nightly eval's key scrub also need perl, which macOS and GitHub's Ubuntu runners ship.
 
 ```bash
 actionlint
