@@ -24,17 +24,44 @@ command -v perl >/dev/null 2>&1 || { echo "perl is not on PATH; the key scrub ne
 [ -d "$dir" ] || exit 0
 
 # Only regular files are scrubbed, so anything else (a symlink, a fifo)
-# would go into the artifact unchecked: stop instead (#188).
-odd=$(find "$dir" ! -type f ! -type d -print)
-if [ -n "$odd" ]; then
-  echo "not a regular file, so it can't be scrubbed: $odd" >&2
-  exit 1
-fi
+# would go into the artifact unchecked: stop instead (#188). The check
+# runs again after the passes, so a file that changed type while they ran
+# is caught too (#218).
+audit() {
+  local odd
+  odd=$(find "$dir" ! -type f ! -type d -print)
+  if [ -n "$odd" ]; then
+    echo "not a regular file, so it can't be scrubbed: $odd" >&2
+    exit 1
+  fi
+}
 
-find "$dir" -type f -exec perl -0777 -pi -e 's/\Q$ENV{ENMAAS_KEY}\E/***/g' {} +
+# perl skips a file it can't open, warns and still exits 0, so either
+# pass could miss a file without failing. Any error output from a pass
+# fails the scrub (#217). perl's warnings name files, never their
+# contents.
+errs=$(mktemp)
+trap 'rm -f "$errs"' EXIT
+passed() {
+  if [ "$1" -ne 0 ] || [ -s "$errs" ]; then
+    echo "the $2 pass didn't read every file:" >&2
+    cat "$errs" >&2
+    exit 1
+  fi
+}
 
-left=$(find "$dir" -type f -exec perl -0777 -ne 'print "$ARGV\n" if index($_, $ENV{ENMAAS_KEY}) >= 0' {} +)
+audit
+
+rc=0
+find "$dir" -type f -exec perl -0777 -pi -e 's/\Q$ENV{ENMAAS_KEY}\E/***/g' {} + 2>"$errs" || rc=$?
+passed "$rc" scrub
+
+rc=0
+left=$(find "$dir" -type f -exec perl -0777 -ne 'print "$ARGV\n" if index($_, $ENV{ENMAAS_KEY}) >= 0' {} + 2>"$errs") || rc=$?
+passed "$rc" verify
 if [ -n "$left" ]; then
   echo "the eval key is still in: $left" >&2
   exit 1
 fi
+
+audit

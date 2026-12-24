@@ -717,6 +717,38 @@ if ! ENMAAS_KEY=k3y-link bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
   ok "evals: a symlink in the results stops the scrub"
 else fail "evals: a symlink in the results isn't caught"; fi
 
+# A file perl can't open fails the scrub, rather than being skipped by
+# both passes (#217). Root reads it anyway, so the test needs a user.
+if [ "$(id -u)" -ne 0 ]; then
+  rm -rf "$t/eval-out" && mkdir -p "$t/eval-out"
+  printf 'Bearer k3y-hidden\n' >"$t/eval-out/run.log"
+  chmod 000 "$t/eval-out/run.log"
+  if ! ENMAAS_KEY=k3y-hidden bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+    grep -q "^the scrub pass didn't read every file" "$t/out" && ! grep -q k3y-hidden "$t/out"; then
+    ok "evals: a file the scrub can't read stops it"
+  else fail "evals: a file the scrub can't read is skipped"; fi
+  chmod 600 "$t/eval-out/run.log"
+fi
+
+# A file that turns into a symlink while the passes run is caught by the
+# check after them (#218). This perl swaps run.log for a symlink to a
+# clean file when the verify pass starts.
+rm -rf "$t/eval-out" && mkdir -p "$t/eval-out" "$t/swap-perl"
+printf 'Bearer k3y-swap\n' >"$t/eval-out/run.log"
+printf 'clean\n' >"$t/swapped.log"
+cat >"$t/swap-perl/perl" <<EOF
+#!/bin/sh
+case " \$* " in *" -ne "*)
+  rm "$t/eval-out/run.log" && ln -s "$t/swapped.log" "$t/eval-out/run.log" ;;
+esac
+exec "$(command -v perl)" "\$@"
+EOF
+chmod +x "$t/swap-perl/perl"
+if ! ENMAAS_KEY=k3y-swap PATH="$t/swap-perl:$PATH" bash "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
+  grep -q "^not a regular file" "$t/out" && ! grep -q k3y-swap "$t/out"; then
+  ok "evals: a file that turns into a symlink mid-scrub is caught"
+else fail "evals: a file that turns into a symlink mid-scrub isn't caught"; fi
+
 # Without perl the scrub stops and says so (#185).
 mkdir "$t/no-perl"
 if ! ENMAAS_KEY=k3y PATH="$t/no-perl" "$BASH" "$scrub" "$t/eval-out" >"$t/out" 2>&1 &&
