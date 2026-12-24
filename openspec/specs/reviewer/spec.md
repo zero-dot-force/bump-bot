@@ -250,14 +250,13 @@ its kind.
 
 ### Requirement: The nightly scrubs the key from what it uploads
 
-The nightly eval SHALL scrub the EnMaaS provider key from every file under
-`$EVAL_OUT` before the results are uploaded or summarized, and SHALL upload
-the results, and write the eval summary into the job summary, only when
-the scrub has succeeded. The scrub MUST run however the fixtures run ended.
-The key MUST be read from the step's environment — never from argv, never
-printed — and MUST be matched as a literal string over each whole file.
-The scrub MUST fail when `$EVAL_OUT` holds anything but regular files and
-directories.
+The nightly eval SHALL scrub the EnMaaS provider key from every file
+under `$EVAL_OUT` before the results are uploaded or summarized, and
+SHALL upload the results, and write the eval summary into the job
+summary, only when the scrub has succeeded. The scrub MUST run however
+the fixtures run ended. The key MUST be read from the step's
+environment, never from argv and never printed, and MUST be matched as a
+literal string over each whole file.
 
 #### Scenario: A component prints the key into the results
 
@@ -311,3 +310,26 @@ directories.
 - **WHEN** the scrub runs
 - **THEN** it fails, naming the path and printing none of the key, and no
   artifact is uploaded
+
+### Requirement: The key scrub fails on what it can't check
+
+The nightly's key scrub SHALL fail, printing none of the key, when
+`$EVAL_OUT` holds anything but regular files and directories, checked
+both before and after its passes, and when either pass couldn't read
+every file. A failed scrub withholds the results, as the scrub
+requirement says.
+
+#### Scenario: A pass can't read a result file
+
+- **GIVEN** a file under `$EVAL_OUT` that the scrub can't open
+- **WHEN** the scrub runs
+- **THEN** it fails, naming the pass and printing none of the key, and
+  no artifact is uploaded
+
+#### Scenario: A file changes type during the scrub
+
+- **GIVEN** a regular file under `$EVAL_OUT` that becomes a symlink
+  after the first check
+- **WHEN** the passes finish
+- **THEN** the scrub fails, naming the path and printing none of the
+  key, and no artifact is uploaded
