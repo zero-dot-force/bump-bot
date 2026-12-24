@@ -251,10 +251,13 @@ its kind.
 ### Requirement: The nightly scrubs the key from what it uploads
 
 The nightly eval SHALL scrub the EnMaaS provider key from every file under
-`$EVAL_OUT` before the results are uploaded, and SHALL upload the results
-only when the scrub has succeeded. The scrub MUST run however the fixtures
-run ended. The key MUST be read from the step's environment — never from
-argv, never printed — and MUST be matched as a literal string.
+`$EVAL_OUT` before the results are uploaded or summarized, and SHALL upload
+the results, and write the eval summary into the job summary, only when
+the scrub has succeeded. The scrub MUST run however the fixtures run ended.
+The key MUST be read from the step's environment — never from argv, never
+printed — and MUST be matched as a literal string over each whole file.
+The scrub MUST fail when `$EVAL_OUT` holds anything but regular files and
+directories.
 
 #### Scenario: A component prints the key into the results
 
@@ -286,3 +289,25 @@ argv, never printed — and MUST be matched as a literal string.
 - **THEN** the key is matched as a literal string: only the key's exact
   bytes are rewritten, and the verification pass still detects any
   remaining copy
+
+#### Scenario: The scrub fails before the summary
+
+- **GIVEN** a run whose scrub did not succeed
+- **WHEN** the job summary is written
+- **THEN** it says the results are withheld and holds nothing from
+  `$EVAL_OUT`
+
+#### Scenario: The key holds a newline
+
+- **GIVEN** a key whose bytes include a newline
+- **WHEN** the scrub and verification passes run
+- **THEN** every copy is replaced across the line break, and a line
+  holding only part of the key is left alone
+
+#### Scenario: The results hold a symlink
+
+- **GIVEN** `$EVAL_OUT` holding a symlink or another node that isn't a
+  regular file or directory
+- **WHEN** the scrub runs
+- **THEN** it fails, naming the path and printing none of the key, and no
+  artifact is uploaded
