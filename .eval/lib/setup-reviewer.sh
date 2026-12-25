@@ -17,7 +17,8 @@
 #   packages.txt  one "ID DIR" per line: the package tree at a commit SHA
 #                 or Go version ID, DIR relative to .eval/
 #   tags/         optional `git ls-remote --tags` answers, by owner_repo
-#   clone/        the repo's base branch
+#   clone/        the PR's base branch, as review.sh clones it for each
+#                 PR (#235)
 set -euo pipefail
 
 : "${EVAL_WORKDIR:?}" "${EVAL_FIXTURE_DIR:?}" "${EVAL_REPO_ROOT:?}"

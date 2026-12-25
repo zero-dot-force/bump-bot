@@ -52,9 +52,17 @@ for n in $prs; do
   work=$root/pr-$n
   mkdir -p "$work"
   rc=0
+  # A failed read and a failed clone get their own messages, so the
+  # annotation names the step that failed (#233).
   base=$(gh api "repos/$REPO/pulls/$n" --jq .base.ref) || base=""
-  if [ -z "$base" ] || ! clone=$(clone_of "$base"); then
-    echo "::error::$REPO#$n: couldn't check out its base branch${base:+ ($base)}"
+  if [ -z "$base" ]; then
+    echo "::error::$REPO#$n: couldn't read its base branch"
+    failed=$((failed + 1))
+    echo "::endgroup::"
+    continue
+  fi
+  if ! clone=$(clone_of "$base"); then
+    echo "::error::$REPO#$n: couldn't clone its base branch ($base)"
     failed=$((failed + 1))
     echo "::endgroup::"
     continue

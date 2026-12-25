@@ -45,6 +45,20 @@ case "$MODE/$verdict" in
 esac
 
 head_sha=$(cat "$WORK/head_sha")
+
+# The producer is checked against the shape verdict.sh writes, here where
+# it enters the marker, so nothing in it can close the marker however
+# verdict.sh changes (#236). A mismatch posts nothing.
+producer=""
+if [ -f "$WORK/producer" ]; then
+  p=$(head -n 1 "$WORK/producer")
+  if ! [[ $p =~ ^prompt=(none|[0-9a-f]{12})(\ model=[A-Za-z0-9._/:-]+)?$ ]]; then
+    echo "::error::\$WORK/producer isn't shaped as verdict.sh writes it; not posting" >&2
+    exit 1
+  fi
+  producer=" $p"
+fi
+
 # The verdict's text comes from a model that read untrusted package
 # content, so it can't be allowed to change the review's markup. Each
 # field is escaped on its own terms, and no field may rely on another's
@@ -62,8 +76,6 @@ head_sha=$(cat "$WORK/head_sha")
 # - code: a file name can't close its code span.
 # The JSON in <details> is safe as is: tojson writes one line, and a fence
 # closes only on a line of its own.
-producer=""
-[ ! -f "$WORK/producer" ] || producer=" $(head -n 1 "$WORK/producer")"
 body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" --arg producer "$producer" '
   def html: gsub("<(?<c>[A-Za-z/!?])"; "&lt;\(.c)");
   def md: gsub("\\\\"; "\\\\") | gsub("`"; "\\`");

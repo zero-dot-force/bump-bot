@@ -601,6 +601,24 @@ if ! REPO=o/r PR=7 WORK=$t/work MODE=yolo bash "$scripts/post.sh" >"$t/out" 2>&1
   ok "post: an unknown mode is refused and nothing is posted"
 else fail "post: unknown mode"; fi
 
+# post.sh checks the producer's shape where it enters the marker (#236):
+# a refusal's prompt=none goes through; anything verdict.sh wouldn't
+# write, such as a field that closes the marker, posts nothing and isn't
+# echoed.
+rm -f "$t/posted.json"
+echo "prompt=none" >"$t/work/producer"
+if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  jq -r .body "$t/posted.json" | grep -q "<!-- bump-bot-reviewer mode=live head=$HEAD prompt=none -->$"; then
+  ok "post: a refusal's producer goes into the marker"
+else fail "post: refusal producer"; fi
+rm -f "$t/posted.json"
+echo "prompt=none --><b>x</b>" >"$t/work/producer"
+if ! REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &&
+  grep -q "producer isn't shaped as verdict.sh writes it" "$t/out" &&
+  ! grep -q '<b>' "$t/out" && [ ! -e "$t/posted.json" ]; then
+  ok "post: a producer that could close the marker posts nothing"
+else fail "post: malformed producer"; fi
+
 if ! MODE=yolo bash "$scripts/review.sh" >"$t/out" 2>&1 &&
   grep -q "isn't supported; use shadow or live" "$t/out" && [ ! -e "$t/oc.count" ]; then
   ok "review: an unknown mode is refused before any PR is selected or model run"
@@ -608,11 +626,12 @@ else fail "review: unknown mode"; fi
 
 # Each PR's usage is read from its own base branch, cloned once per
 # branch (#15). review.sh's loop runs here with stub select and evidence
-# scripts; a PR whose base can't be read fails alone.
+# scripts. A PR whose base can't be read, and one whose base can't be
+# cloned, each fail alone, with a message naming the step (#233).
 rs=$t/review-scripts
 mkdir -p "$rs"
 cp "$scripts"/*.sh "$rs/"
-printf '#!/usr/bin/env bash\nprintf "7\\n8\\n9\\n10\\n"\n' >"$rs/select.sh"
+printf '#!/usr/bin/env bash\nprintf "7\\n8\\n9\\n10\\n11\\n"\n' >"$rs/select.sh"
 cat >"$rs/evidence.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "$PR $(cat "$CLONE/BRANCH")" >>"$FAKE/evidence.log"
@@ -625,13 +644,16 @@ echo maint >"$t/clone@maint/1.x/BRANCH"
 echo '{"base": {"ref": "main"}}' | api repos/o/r/pulls/7
 echo '{"base": {"ref": "maint/1.x"}}' | api repos/o/r/pulls/8
 echo '{"base": {"ref": "main"}}' | api repos/o/r/pulls/9
+echo '{"base": {"ref": "gone"}}' | api repos/o/r/pulls/11
+echo gone >"$t/missing-branches"
 rm -f "$t/clones" "$t/evidence.log"
 if ! REPO=o/r REVIEWER=me MODE=shadow bash "$rs/review.sh" >"$t/out" 2>&1 &&
   [ "$(cat "$t/evidence.log")" = "$(printf '7 main\n8 maint\n9 main')" ] &&
-  [ "$(wc -l <"$t/clones" | tr -d ' ')" = 2 ] &&
+  [ "$(grep -vc -- '--branch gone$' "$t/clones")" = 2 ] &&
   grep -q -- '--branch maint/1.x$' "$t/clones" &&
-  grep -q "o/r#10: couldn't check out its base branch" "$t/out" &&
-  grep -q '1 PR(s) failed' "$t/out"; then
+  grep -q "o/r#10: couldn't read its base branch$" "$t/out" &&
+  grep -q "o/r#11: couldn't clone its base branch (gone)$" "$t/out" &&
+  grep -q '2 PR(s) failed' "$t/out"; then
   ok "review: each PR's usage comes from its own base branch, cloned once"
 else
   { echo "evidence:"; cat "$t/evidence.log"; echo "clones:"; cat "$t/clones"; } >>"$t/out" 2>&1

@@ -10,7 +10,9 @@
 #   $FAKE/clone/                             gh repo clone; with --branch B,
 #                                            $FAKE/clone@B/ if it exists.
 #                                            Each clone's argv is logged to
-#                                            $FAKE/clones.
+#                                            $FAKE/clones; a branch listed
+#                                            in $FAKE/missing-branches
+#                                            fails to clone.
 #   $FAKE/tags/<owner>_<repo>                git ls-remote --tags output
 #   $FAKE/pkg/<sha or version>/              package trees for curl and go
 # Point evidence.sh at them with GIT=fakegit CURL=fakecurl GO=fakego.
@@ -33,7 +35,13 @@ case $1 in
     src=$FAKE/clone dir=$4
     shift 4
     while (($#)); do
-      [ "$1" != --branch ] || { [ ! -d "$FAKE/clone@$2" ] || src=$FAKE/clone@$2; }
+      if [ "$1" = --branch ]; then
+        if grep -qxF -- "$2" "$FAKE/missing-branches" 2>/dev/null; then
+          echo "fatal: Remote branch $2 not found" >&2
+          exit 1
+        fi
+        [ ! -d "$FAKE/clone@$2" ] || src=$FAKE/clone@$2
+      fi
       shift
     done
     cp -R "$src" "$dir" ;;

@@ -5,7 +5,9 @@ description: >-
   and posts its verdict. Evidence that can't be read reliably is refused with
   CHANGES_REQUESTED, without running the agent. In shadow mode the review is
   a COMMENT that counts for nothing; in live mode it approves or requests
-  changes.
+  changes. Each review ends with a hidden marker naming the mode, the head
+  commit, a hash of the prompt that ran (none for a refusal) and the model,
+  when the model input is set.
 
 inputs:
   repository:
