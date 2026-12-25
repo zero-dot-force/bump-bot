@@ -37,7 +37,7 @@ RV-FR-002. The reviewer MUST review only open PRs opened by `dependabot[bot]` fr
 
 ### Requirement: Gather evidence without a model
 
-RV-FR-003. For each PR the reviewer MUST build the evidence deterministically from Dependabot's metadata, the PR diff, the old and new published package and their diff (unless it refuses the package), and the repo's uses of the dependency. It MUST read Dependabot's metadata with the same parsing as the merge gate. Each section MUST have a size budget, and any cut MUST say how much was shown. Untrusted text MUST be fenced so it can't close its fence.
+RV-FR-003. For each PR the reviewer MUST build the evidence deterministically from Dependabot's metadata, the PR diff, the old and new published package and their diff (unless it refuses the package), and the uses of the dependency in the PR's base branch. It MUST read Dependabot's metadata with the same parsing as the merge gate. Each section MUST have a size budget, and any cut MUST say how much was shown. Untrusted text MUST be fenced so it can't close its fence.
 
 #### Scenario: An action pin that doesn't match its tag
 - **GIVEN** a GitHub Actions update whose new pin is not the commit of the tag in its comment
@@ -53,6 +53,12 @@ RV-FR-003. For each PR the reviewer MUST build the evidence deterministically fr
 - **GIVEN** a Dependabot PR for an ecosystem other than `github_actions` or `go_modules`
 - **WHEN** the reviewer runs
 - **THEN** it skips the PR and says why
+
+#### Scenario: A PR against another branch
+- **GIVEN** a Dependabot PR whose base is a branch other than the default
+- **WHEN** evidence is gathered
+- **THEN** the dependency's uses are read from that base branch, which is
+  cloned once however many PRs target it
 
 ### Requirement: Decide with no tools and no credentials
 
@@ -333,3 +339,28 @@ requirement says.
 - **WHEN** the passes finish
 - **THEN** the scrub fails, naming the path and printing none of the
   key, and no artifact is uploaded
+
+### Requirement: The review's marker names its producer
+
+RV-FR-018. In either mode, the review's marker MUST name what produced
+the verdict, after the mode and head. For a model run it MUST carry
+`prompt=` with a hash of the agent and command that ran, and `model=`
+with the model when one was set. For a refusal, which asks no model, it
+MUST carry `prompt=none` and no `model=` field. Its fields MUST NOT be
+able to close the marker.
+
+#### Scenario: A verdict from the model
+- **GIVEN** a reviewer run with a model set
+- **WHEN** its verdict is posted
+- **THEN** the marker names the hash of the agent and command that
+  ran, and the model
+
+#### Scenario: A refusal
+- **GIVEN** evidence the reviewer refuses without asking a model
+- **WHEN** its verdict is posted
+- **THEN** the marker says `prompt=none`, with no `model=` field
+
+#### Scenario: A prompt change
+- **GIVEN** two runs whose agent or command files differ
+- **WHEN** their verdicts are posted
+- **THEN** their markers name different prompt hashes

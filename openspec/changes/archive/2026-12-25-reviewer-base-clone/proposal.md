@@ -15,8 +15,9 @@ for the same reason.
   `evidence.sh` a shallow clone of it, cloning each branch once. A PR
   whose base can't be read or cloned fails alone, like any other
   per-PR failure.
-- `review/scripts/evidence.sh`: its header and the usage section's
-  heading say "the PR's base branch".
+- `review/scripts/evidence.sh`: its header and the line under the
+  usage heading say "the PR's base branch". The heading itself, "How
+  this repo uses it", is unchanged (#234).
 - `scripts/fakes.sh`: the fake `gh repo clone` serves
   `$FAKE/clone@<branch>` for `--branch`, and logs each clone.
 - `scripts/test-review.sh`: a test of review.sh's loop with stub
@@ -43,6 +44,11 @@ None.
 For PRs against the default branch, the evidence is the same as
 before. Each run makes one more API call per PR, for its base branch,
 and one shallow clone per distinct base instead of one in all.
+
+Adopters see the change in posted reviews: PRs against another branch
+get that branch's usage, and the usage line now names the PR's base
+branch. unbound-force/website#860 tracks the docs, filed on 2026-12-25,
+after this change merged (#232).
 
 ## Constitution Alignment
 
@@ -76,6 +82,9 @@ removed, so no later PR reads a partial one.
 
 ### Development Workflow: Cross-Repo Documentation
 
-Purely internal: the evidence for PRs against the default branch is
-unchanged, and nothing an adopter configures or sees changes, so the
-website-tracker requirement does not apply.
+**Assessment**: PASS, late. The change alters the evidence adopters see
+in posted reviews, so the constitution requires a tracking issue in
+`unbound-force/website` before the implementing PR merges. That issue,
+unbound-force/website#860, was filed on 2026-12-25, after #228 merged
+(#232). It refines #516, which covered the evidence step. Task 3.1
+records it.

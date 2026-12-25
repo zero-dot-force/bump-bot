@@ -12,3 +12,9 @@
 - [x] 2.1 `scripts/fakes.sh`: a branch-aware fake `gh repo clone`.
 - [x] 2.2 `scripts/test-review.sh`: review.sh's loop with stub select
   and evidence scripts; fails with 1.1 undone.
+
+## 3. Docs
+
+- [x] 3.1 A tracking issue in unbound-force/website for the evidence's
+  usage section: #860, filed on 2026-12-25, after this change merged
+  (#232).

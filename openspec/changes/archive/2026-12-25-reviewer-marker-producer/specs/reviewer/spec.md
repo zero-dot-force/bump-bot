@@ -10,10 +10,11 @@ changes. The `merge-gate` capability's requirements live in
 ### Requirement: The review's marker names its producer
 
 RV-FR-018. In either mode, the review's marker MUST name what produced
-the verdict, after the mode and head: `prompt=` with a hash of the
-agent and command the model ran, or `prompt=none` when the reviewer
-refused the evidence without asking a model, and `model=` with the
-model when one was set. Its fields MUST NOT be able to close the marker.
+the verdict, after the mode and head. For a model run it MUST carry
+`prompt=` with a hash of the agent and command that ran, and `model=`
+with the model when one was set. For a refusal, which asks no model, it
+MUST carry `prompt=none` and no `model=` field. Its fields MUST NOT be
+able to close the marker.
 
 #### Scenario: A verdict from the model
 - **GIVEN** a reviewer run with a model set
@@ -24,7 +25,7 @@ model when one was set. Its fields MUST NOT be able to close the marker.
 #### Scenario: A refusal
 - **GIVEN** evidence the reviewer refuses without asking a model
 - **WHEN** its verdict is posted
-- **THEN** the marker says `prompt=none`
+- **THEN** the marker says `prompt=none`, with no `model=` field
 
 #### Scenario: A prompt change
 - **GIVEN** two runs whose agent or command files differ
