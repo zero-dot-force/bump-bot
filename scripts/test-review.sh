@@ -591,6 +591,38 @@ if ! MODE=yolo bash "$scripts/review.sh" >"$t/out" 2>&1 &&
   ok "review: an unknown mode is refused before any PR is selected or model run"
 else fail "review: unknown mode"; fi
 
+# Each PR's usage is read from its own base branch, cloned once per
+# branch (#15). review.sh's loop runs here with stub select and evidence
+# scripts; a PR whose base can't be read fails alone.
+rs=$t/review-scripts
+mkdir -p "$rs"
+cp "$scripts"/*.sh "$rs/"
+printf '#!/usr/bin/env bash\nprintf "7\\n8\\n9\\n10\\n"\n' >"$rs/select.sh"
+cat >"$rs/evidence.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "$PR $(cat "$CLONE/BRANCH")" >>"$FAKE/evidence.log"
+echo "stub: no evidence"
+exit 3
+EOF
+mkdir -p "$t/clone@main" "$t/clone@maint/1.x"
+echo main >"$t/clone@main/BRANCH"
+echo maint >"$t/clone@maint/1.x/BRANCH"
+echo '{"base": {"ref": "main"}}' | api repos/o/r/pulls/7
+echo '{"base": {"ref": "maint/1.x"}}' | api repos/o/r/pulls/8
+echo '{"base": {"ref": "main"}}' | api repos/o/r/pulls/9
+rm -f "$t/clones" "$t/evidence.log"
+if ! REPO=o/r REVIEWER=me MODE=shadow bash "$rs/review.sh" >"$t/out" 2>&1 &&
+  [ "$(cat "$t/evidence.log")" = "$(printf '7 main\n8 maint\n9 main')" ] &&
+  [ "$(wc -l <"$t/clones" | tr -d ' ')" = 2 ] &&
+  grep -q -- '--branch maint/1.x$' "$t/clones" &&
+  grep -q "o/r#10: couldn't check out its base branch" "$t/out" &&
+  grep -q '1 PR(s) failed' "$t/out"; then
+  ok "review: each PR's usage comes from its own base branch, cloned once"
+else
+  { echo "evidence:"; cat "$t/evidence.log"; echo "clones:"; cat "$t/clones"; } >>"$t/out" 2>&1
+  fail "review: usage isn't read from each PR's base branch"
+fi
+
 # --- evals ------------------------------------------------------------------
 
 # The evals must test the opencode the action installs.

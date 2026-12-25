@@ -30,8 +30,21 @@ if [ -n "${RUNNER_TEMP:-}" ]; then
 else
   root=$(mktemp -d)
 fi
-clone=$root/clone
-gh repo clone "$REPO" "$clone" -- --depth 1 --quiet
+# evidence.sh greps a checkout of the PR's base branch for the
+# dependency's uses, so each base branch the PRs target is cloned, once
+# (#15). The directory is named by a hash, so no branch name can collide
+# or escape the work root.
+clone_of() { # <base ref>: print the directory of a checkout of it
+  local dir
+  dir=$root/clone-$(printf '%s' "$1" | git hash-object --stdin)
+  if [ ! -d "$dir" ]; then
+    gh repo clone "$REPO" "$dir" -- --depth 1 --quiet --branch "$1" >&2 || {
+      rm -rf "$dir"
+      return 1
+    }
+  fi
+  echo "$dir"
+}
 
 failed=0
 for n in $prs; do
@@ -39,6 +52,13 @@ for n in $prs; do
   work=$root/pr-$n
   mkdir -p "$work"
   rc=0
+  base=$(gh api "repos/$REPO/pulls/$n" --jq .base.ref) || base=""
+  if [ -z "$base" ] || ! clone=$(clone_of "$base"); then
+    echo "::error::$REPO#$n: couldn't check out its base branch${base:+ ($base)}"
+    failed=$((failed + 1))
+    echo "::endgroup::"
+    continue
+  fi
   line=$(REPO=$REPO PR=$n WORK=$work CLONE=$clone bash "$here/evidence.sh") || rc=$?
   if [ "$rc" = 3 ]; then
     echo "skipped: $line"

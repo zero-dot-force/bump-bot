@@ -6,7 +6,7 @@
 # cut says so, so the reviewer can call the evidence too thin.
 #
 # Env: REPO (owner/name), PR (number), WORK (an empty directory),
-#      CLONE (a checkout of the repo's base branch), GH_TOKEN.
+#      CLONE (a checkout of the PR's base branch), GH_TOKEN.
 # Exit 0 with the evidence written, or exit 3 with one line on stdout when
 # the PR can't be reviewed (not Dependabot's, unsupported ecosystem).
 #
@@ -240,7 +240,7 @@ pkg_diff() {
 usage_section() {
   echo "## How this repo uses it"
   echo
-  echo "Lines in the repo's base branch that mention \`$1\`:"
+  echo "Lines in the PR's base branch that mention \`$1\`:"
   echo
   (cd "$CLONE" && grep -rnIF --exclude-dir=.git -- "$1" . 2>/dev/null || true) >"$WORK/usage.txt"
   if [ -s "$WORK/usage.txt" ]; then cut_to "$WORK/usage.txt" "$BUDGET_USAGE" | fence text; else echo "None found."; fi

@@ -7,7 +7,10 @@
 # $FAKE at run time:
 #   $FAKE/api/<path with / ? & = as _>.json  gh api answers
 #   $FAKE/api/pr-diff-<N>                    gh pr diff N
-#   $FAKE/clone/                             gh repo clone
+#   $FAKE/clone/                             gh repo clone; with --branch B,
+#                                            $FAKE/clone@B/ if it exists.
+#                                            Each clone's argv is logged to
+#                                            $FAKE/clones.
 #   $FAKE/tags/<owner>_<repo>                git ls-remote --tags output
 #   $FAKE/pkg/<sha or version>/              package trees for curl and go
 # Point evidence.sh at them with GIT=fakegit CURL=fakecurl GO=fakego.
@@ -26,7 +29,14 @@ case $1 in
   pr) # gh pr diff N -R repo
     cat "$FAKE/api/pr-diff-$3" ;;
   repo) # gh repo clone REPO DIR -- ...
-    cp -R "$FAKE/clone" "$4" ;;
+    echo "$*" >>"$FAKE/clones"
+    src=$FAKE/clone dir=$4
+    shift 4
+    while (($#)); do
+      [ "$1" != --branch ] || { [ ! -d "$FAKE/clone@$2" ] || src=$FAKE/clone@$2; }
+      shift
+    done
+    cp -R "$src" "$dir" ;;
   api)
     shift
     path="" jq_expr="." method=GET input=""
