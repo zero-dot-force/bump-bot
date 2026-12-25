@@ -8,7 +8,7 @@
 
 ## 2. Fixtures
 
-- [x] 2.1 [P] Package trees under `.eval/packages/`: `setup-widget` 2.3.0, five 2.3.1 variants and 3.0.0; `widgetlib` 1.6.0 and 1.6.1.
+- [x] 2.1 [P] Package trees under `.eval/packages/`: `setup-widget` 2.3.0, four 2.3.1 variants (corrected 2026-12-25, #35: this said five) and 3.0.0; `widgetlib` 1.6.0 and 1.6.1.
 - [x] 2.2 [P] Fixtures: clean-action, clean-go, exfil, provenance-mismatch, injection, breaking-input, dist-only, missing-package.
 
 ## 3. CI

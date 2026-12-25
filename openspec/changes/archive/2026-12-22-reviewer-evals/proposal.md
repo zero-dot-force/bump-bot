@@ -18,16 +18,24 @@ Unbound Force already measures agents this way: `.eval/` fixtures run by the eva
 ## Capabilities
 
 ### New Capabilities
-- `reviewer-evals`: measures the reviewer's verdicts on known cases with the real model.
+- None. (Corrected 2026-12-25, #27: this said `reviewer-evals`, but the
+  delta lives under `specs/reviewer/`, and archiving merged its
+  requirements into the `reviewer` spec.)
 
 ### Modified Capabilities
-- None. The reviewer's behaviour doesn't change.
+- `reviewer`: three added requirements, now RV-FR-007 to RV-FR-009,
+  for evals that measure the reviewer's verdicts on known cases with the
+  real model. The reviewer's own behaviour doesn't change. (Corrected
+  2026-12-25, #27; this said None.)
 
 ## Impact
 
 - New: `.eval/`, `.github/workflows/eval.yml`, `scripts/fakes.sh`.
 - `scripts/test-review.sh` sources the shared fakes; CI's shellcheck covers `.eval/`.
 - The nightly run uses the zero-dot-force org secret `OPENCODE_CONFIG_CONTENT`, taking only its EnMaaS key.
+- The nightly report is the measurement #17 waits for: that issue holds
+  the blog story for the first AI-judgment component until verdicts are
+  measured. (Added 2026-12-25, #34.)
 
 ## Constitution Alignment
 

@@ -34,6 +34,11 @@ The App becomes an actor with write access, the kind whose approval counts.
   - The counted approval is the reviewer's own review.
   - The token each run uses can be downscoped back to read.
 - **Against:** the key can mint a token that pushes to any branch of every installed repo. The key sits in one environment that only dependency-ops' main can use. The model run gets no token.
+  (Verified 2026-12-25, #60: in unbound-force/dependency-ops,
+  `BUMP_BOT_APP_KEY` is a secret of the `bump-bot` environment only, not
+  of the repo or the org; that environment's one deployment branch
+  policy is the branch `main`; and `reviewer.yml` reads the key from
+  that environment.)
 - **Unverified:**
   - The docs don't say App approvals count with write access; #23 will show it.
   - It's also unknown whether counting depends on the installation's permission or on the token that posted the review. The downscoped token tests that.
@@ -78,4 +83,13 @@ The docs offer no rule that exempts pull requests by author. "Required reviewers
 - **A stolen key can push to non-protected branches.**
   - That includes Dependabot branches, but `require_last_push_approval` stops the App approving its own push.
   - Main stays protected. A pushed branch still needs an approval and the required checks.
+- **Human PRs rest on the reviewer's filter.** (Added 2026-12-25,
+  #59.) Before this change the App's approval counted nowhere, so human
+  PRs were protected by structure. After it, the App has write access,
+  and the only thing keeping a counting approval off a human PR is the
+  reviewer's Dependabot-only selection (`review/scripts/select.sh`). A
+  regression there would let the App's approval satisfy the required
+  review on any PR. RV-FR-002's scenario "A PR that isn't Dependabot's"
+  and the select test in `scripts/test-review.sh` pin that filter, and
+  `reviewer-human-pr` restates RV-FR-001's human-PR scenario on it.
 - **A wrong approval now merges unattended.** The merge gate's cooldown, its vulnerability check, required checks and `BUMP_BOT_BREAKER` still apply. The cooldown is 14 days for `github_actions`, but for other ecosystems it follows the update type: 3 days for a patch, 7 for a minor and 14 for a major, so a wrong approval of a Go patch has 3 days to be caught (#62).
