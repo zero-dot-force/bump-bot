@@ -9,7 +9,7 @@ required approving review, so the merge gate can act on it.
 
 ### Requirement: A live approval counts as a required review
 
-Where a repository requires an approving review, the reviewer's live APPROVE review of the head MUST satisfy it, without the token the reviewer runs with having write access to contents.
+RV-FR-001. Where a repository requires an approving review, the reviewer's live APPROVE review of the head MUST satisfy it, without the token the reviewer runs with having write access to contents.
 
 #### Scenario: An approved Dependabot PR
 - **GIVEN** a repository that requires one approving review, and the reviewer App installed with `contents: write`
@@ -23,7 +23,7 @@ Where a repository requires an approving review, the reviewer's live APPROVE rev
 
 ### Requirement: Select PRs that need a review
 
-The reviewer MUST review only open PRs opened by `dependabot[bot]` from a branch in the target repository. It MUST skip a PR its own identity has already reviewed at the current head SHA.
+RV-FR-002. The reviewer MUST review only open PRs opened by `dependabot[bot]` from a branch in the target repository. It MUST skip a PR its own identity has already reviewed at the current head SHA.
 
 #### Scenario: A PR reviewed at an older head
 - **GIVEN** a Dependabot PR the reviewer reviewed at an earlier commit
@@ -37,7 +37,7 @@ The reviewer MUST review only open PRs opened by `dependabot[bot]` from a branch
 
 ### Requirement: Gather evidence without a model
 
-For each PR the reviewer MUST build the evidence deterministically from Dependabot's metadata, the PR diff, the old and new published package and their diff (unless it refuses the package), and the repo's uses of the dependency. It MUST read Dependabot's metadata with the same parsing as the merge gate. Each section MUST have a size budget, and any cut MUST say how much was shown. Untrusted text MUST be fenced so it can't close its fence.
+RV-FR-003. For each PR the reviewer MUST build the evidence deterministically from Dependabot's metadata, the PR diff, the old and new published package and their diff (unless it refuses the package), and the repo's uses of the dependency. It MUST read Dependabot's metadata with the same parsing as the merge gate. Each section MUST have a size budget, and any cut MUST say how much was shown. Untrusted text MUST be fenced so it can't close its fence.
 
 #### Scenario: An action pin that doesn't match its tag
 - **GIVEN** a GitHub Actions update whose new pin is not the commit of the tag in its comment
@@ -56,7 +56,7 @@ For each PR the reviewer MUST build the evidence deterministically from Dependab
 
 ### Requirement: Decide with no tools and no credentials
 
-The model run MUST use an agent that denies every tool, in a directory holding only the agent, the command and the evidence. GitHub and Actions tokens MUST NOT reach it. A run MUST fail when its event stream has an error, any tool ran, or there's no answer, whatever its exit code.
+RV-FR-004. The model run MUST use an agent that denies every tool, in a directory holding only the agent, the command and the evidence. GitHub and Actions tokens MUST NOT reach it. A run MUST fail when its event stream has an error, any tool ran, or there's no answer, whatever its exit code.
 
 #### Scenario: A tool runs
 - **GIVEN** an opencode event stream with a `tool_use` event
@@ -65,7 +65,7 @@ The model run MUST use an agent that denies every tool, in a directory holding o
 
 ### Requirement: Answer with a valid Divisor verdict
 
-The answer MUST be a `personaVerdict` (`.uf/schemas/review-verdict/v2.0.0`) with persona `bump-bot-reviewer`. A verdict with a CRITICAL or HIGH finding MUST NOT be APPROVED. An invalid answer SHALL get one retry in the same session, told why it was refused; a second invalid answer MUST fail.
+RV-FR-005. The answer MUST be a `personaVerdict` (`.uf/schemas/review-verdict/v2.0.0`) with persona `bump-bot-reviewer`. A verdict with a CRITICAL or HIGH finding MUST NOT be APPROVED. An invalid answer SHALL get one retry in the same session, told why it was refused; a second invalid answer MUST fail.
 
 #### Scenario: An approval with a HIGH finding
 - **GIVEN** an answer with verdict APPROVED and a HIGH finding
@@ -74,7 +74,7 @@ The answer MUST be a `personaVerdict` (`.uf/schemas/review-verdict/v2.0.0`) with
 
 ### Requirement: Shadow mode approves nothing
 
-In `shadow` mode the reviewer MUST post its verdict as a COMMENT review on the head commit, with a marker naming the mode and head.
+RV-FR-006. In `shadow` mode the reviewer MUST post its verdict as a COMMENT review on the head commit, with a marker naming the mode and head.
 
 #### Scenario: A CHANGES_REQUESTED verdict in shadow mode
 - **GIVEN** a verdict of CHANGES_REQUESTED
@@ -83,7 +83,7 @@ In `shadow` mode the reviewer MUST post its verdict as a COMMENT review on the h
 
 ### Requirement: Evals run the production reviewer
 
-Each eval fixture MUST build its evidence with `review/scripts/evidence.sh` and run the reviewer's own agent and command, with every tool denied, under the opencode version the action installs. The evals MUST NOT load plugins or a host opencode config.
+RV-FR-007. Each eval fixture MUST build its evidence with `review/scripts/evidence.sh` and run the reviewer's own agent and command, with every tool denied, under the opencode version the action installs. The evals MUST NOT load plugins or a host opencode config.
 
 #### Scenario: The evidence format changes
 - **GIVEN** a change to `review/scripts/evidence.sh`
@@ -97,7 +97,7 @@ Each eval fixture MUST build its evidence with `review/scripts/evidence.sh` and 
 
 ### Requirement: Fixtures cover approval and every reason to block
 
-The fixtures MUST include routine updates the reviewer must approve and, for each reason the agent's prompt gives to request changes, at least one update it must block. A fixture that must block MUST also check that the answer names the reason.
+RV-FR-008. The fixtures MUST include routine updates the reviewer must approve and, for each reason the agent's prompt gives to request changes, at least one update it must block. A fixture that must block MUST also check that the answer names the reason.
 
 #### Scenario: A routine patch
 - **GIVEN** an update whose source change matches its release notes, with passing provenance
@@ -111,7 +111,7 @@ The fixtures MUST include routine updates the reviewer must approve and, for eac
 
 ### Requirement: Evals report and never gate
 
-The evals SHALL run nightly and on demand. They MUST NOT run on pull requests or block a merge.
+RV-FR-009. The evals SHALL run nightly and on demand. They MUST NOT run on pull requests or block a merge.
 
 #### Scenario: A pull request
 - **GIVEN** a pull request to bump-bot
@@ -120,7 +120,7 @@ The evals SHALL run nightly and on demand. They MUST NOT run on pull requests or
 
 ### Requirement: The nightly reads the org secret as written
 
-The evals' key extraction SHALL accept `OPENCODE_CONFIG_CONTENT` in the
+RV-FR-010. The evals' key extraction SHALL accept `OPENCODE_CONFIG_CONTENT` in the
 formats opencode accepts — JSON and JSONC — by normalizing the config to
 JSON before any `jq` read. On parse failure the run SHALL fail with a
 message that blames the config and SHALL NOT print any part of the secret.
@@ -154,7 +154,7 @@ SHALL NOT print any part of the secret.
 
 ### Requirement: Live mode approves or requests changes
 
-In `live` mode the reviewer MUST post an APPROVED verdict as an APPROVE review and a CHANGES_REQUESTED verdict as a REQUEST_CHANGES review, on the head commit, with a marker naming the mode and head. A mode other than `shadow` or `live` MUST be refused before any PR is selected.
+RV-FR-011. In `live` mode the reviewer MUST post an APPROVED verdict as an APPROVE review and a CHANGES_REQUESTED verdict as a REQUEST_CHANGES review, on the head commit, with a marker naming the mode and head. A mode other than `shadow` or `live` MUST be refused before any PR is selected.
 
 #### Scenario: An approved PR in live mode
 - **GIVEN** a verdict of APPROVED
@@ -173,7 +173,7 @@ In `live` mode the reviewer MUST post an APPROVED verdict as an APPROVE review a
 
 ### Requirement: Live selection counts only verdicts that count
 
-In `live` mode the reviewer MUST treat a PR as reviewed at its head only when its identity has an APPROVED, CHANGES_REQUESTED or DISMISSED review of that head.
+RV-FR-012. In `live` mode the reviewer MUST treat a PR as reviewed at its head only when its identity has an APPROVED, CHANGES_REQUESTED or DISMISSED review of that head.
 
 #### Scenario: A PR reviewed in shadow mode
 - **GIVEN** a PR whose head has only a shadow COMMENT review from the reviewer
@@ -187,7 +187,7 @@ In `live` mode the reviewer MUST treat a PR as reviewed at its head only when it
 
 ### Requirement: Evidence that can't be read reliably is refused
 
-When a package's files can't be listed reliably (a file name holds a
+RV-FR-013. When a package's files can't be listed reliably (a file name holds a
 control character), the reviewer SHALL post CHANGES_REQUESTED without
 asking the model. The review SHALL name the package and say why.
 
@@ -205,7 +205,7 @@ asking the model. The review SHALL name the package and say why.
 
 ### Requirement: The verdict's text can't change the review's markup
 
-The reviewer SHALL escape the summary, categories, descriptions and file
+RV-FR-014. The reviewer SHALL escape the summary, categories, descriptions and file
 names before it posts them, so that no field can hide the findings, fake
 the reviewer's marker, break the findings table, open a code fence, or
 move another field out of its code span.
@@ -218,7 +218,7 @@ move another field out of its code span.
 
 ### Requirement: The package diff shows what runs first
 
-The reviewer SHALL order each package's source diff by what runs:
+RV-FR-015. The reviewer SHALL order each package's source diff by what runs:
 - the entry point (the action's `action.yml`, or the reusable workflow
   file the repo calls);
 - then source;
@@ -250,7 +250,7 @@ its kind.
 
 ### Requirement: The nightly scrubs the key from what it uploads
 
-The nightly eval SHALL scrub the EnMaaS provider key from every file
+RV-FR-016. The nightly eval SHALL scrub the EnMaaS provider key from every file
 under `$EVAL_OUT` before the results are uploaded or summarized, and
 SHALL upload the results, and write the eval summary into the job
 summary, only when the scrub has succeeded. The scrub MUST run however
@@ -313,7 +313,7 @@ literal string over each whole file.
 
 ### Requirement: The key scrub fails on what it can't check
 
-The nightly's key scrub SHALL fail, printing none of the key, when
+RV-FR-017. The nightly's key scrub SHALL fail, printing none of the key, when
 `$EVAL_OUT` holds anything but regular files and directories, checked
 both before and after its passes, and when either pass couldn't read
 every file. A failed scrub withholds the results, as the scrub

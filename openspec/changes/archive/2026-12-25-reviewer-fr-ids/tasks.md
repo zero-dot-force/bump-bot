@@ -7,5 +7,5 @@
   order (#16, #192).
 - [x] 1.2 Check that archiving the delta, less its Previously
   paragraphs, changes only each requirement's first line.
-- [ ] 1.3 On archive, take the 17 Previously paragraphs out of the
+- [x] 1.3 On archive, take the 17 Previously paragraphs out of the
   living spec.
