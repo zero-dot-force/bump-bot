@@ -24,3 +24,8 @@
 - [x] 2.7 `reviewer-shadow`'s evidence requirement names the refusal as
   its exception (#161).
 - [x] 2.8 `design.md`, including the archive order (#163).
+
+## 3. Docs
+
+- [x] 3.1 A tracking issue in unbound-force/website for the refusal's
+  docs: #858, filed on 2026-12-25, after this change merged (#160).

@@ -53,6 +53,9 @@ None.
   diffed reliably is now refused outright, rather than partly shown.
 - **Manual overrides.** As the README says, a refusal comes back after a
   rebase, so a maintainer has to override it by hand.
+- **Docs.** The refusal and its override are user-facing, so
+  unbound-force/website#858 tracks their docs. It was filed on
+  2026-12-25, after this change merged (#160).
 
 ## Constitution Alignment
 
@@ -85,3 +88,13 @@ test fails if its fix is reverted.
 before the model sees it. Text from untrusted packages can't hide
 findings, fake the marker or break the layout. The merge gate never
 reads the review's body, only its state.
+
+### Development Workflow: Cross-Repo Documentation
+
+**Assessment**: PASS, late. A refusal is user-facing: in live mode it
+blocks the merge gate, and a maintainer has to dismiss it after each
+rebase. The constitution requires a tracking issue in
+`unbound-force/website` before the implementing PR merges. That issue,
+unbound-force/website#858, was filed on 2026-12-25, after #157 merged
+(#160, #162). It extends #589, which covered live mode and override by
+dismissal. Task 3.1 records it.
