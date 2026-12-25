@@ -453,6 +453,17 @@ if ! MODEL='p/m; rm -rf /' verdict && grep -q "invalid characters" "$t/out"; the
   ok "verdict: a model name with shell characters is refused"
 else fail "verdict: model validation"; fi
 
+# The producer names the prompt that ran, and the model when one is set,
+# so each verdict can be traced to what produced it (#14).
+prompt=$({ cat "$here/../review/opencode/agents/bump-bot-reviewer.md"; printf '\0'
+  cat "$here/../review/opencode/commands/bump-bot.review.md"; } | git hash-object --stdin | cut -c1-12)
+vreset; stream "$(fenced "$good")"
+if verdict && [ "$(cat "$t/work/producer")" = "prompt=$prompt" ] &&
+  vreset && stream "$(fenced "$good")" && MODEL=p/m-1 verdict &&
+  [ "$(cat "$t/work/producer")" = "prompt=$prompt model=p/m-1" ]; then
+  ok "verdict: the producer names the prompt that ran, and the model when set"
+else echo "producer: $(cat "$t/work/producer" 2>&1), prompt $prompt" >>"$t/out"; fail "verdict: producer"; fi
+
 reset
 echo "the package has file names with control characters in them" >"$t/work/blockers"
 echo "evidence" >"$t/work/evidence.md"
@@ -462,6 +473,9 @@ if verdict && [ ! -e "$t/oc.count" ] &&
   jq -r '.findings[0].description' "$t/work/verdict.json" | grep -q 'control characters'; then
   ok "verdict: a blocker gets CHANGES_REQUESTED without running the model"
 else fail "verdict: blocker"; fi
+if [ "$(cat "$t/work/producer" 2>&1)" = "prompt=none" ]; then
+  ok "verdict: a refusal's producer says no prompt ran"
+else echo "producer: $(cat "$t/work/producer" 2>&1)" >"$t/out"; fail "verdict: refusal producer"; fi
 
 # --- select -----------------------------------------------------------------
 
@@ -516,6 +530,7 @@ else printf 'select: %s\ngate: %s\n' "$sel_states" "$gate_states" >"$t/out"; fai
 
 reset
 echo "$HEAD" >"$t/work/head_sha"
+echo "prompt=0123456789ab model=p/m" >"$t/work/producer"
 jq -n '{persona: "bump-bot-reviewer", verdict: "CHANGES_REQUESTED", summary: "Adds a fetch.",
   findings: [{severity: "HIGH", category: "supply-chain", description: "New call | to evil.example", file: "src/main.ts", line: 1}]}' >"$t/work/verdict.json"
 # shellcheck disable=SC2016 # literal backticks
@@ -523,7 +538,7 @@ if REPO=o/r PR=7 WORK=$t/work MODE=shadow bash "$scripts/post.sh" >"$t/out" 2>&1
   [ "$(jq -r .event "$t/posted.json")" = COMMENT ] && [ "$(jq -r .commit_id "$t/posted.json")" = "$HEAD" ] &&
   jq -r .body "$t/posted.json" | grep -q 'shadow mode' &&
   jq -r .body "$t/posted.json" | grep -qF 'New call \| to evil.example (`src/main.ts:1`)' &&
-  jq -r .body "$t/posted.json" | grep -q "<!-- bump-bot-reviewer mode=shadow head=$HEAD -->" &&
+  jq -r .body "$t/posted.json" | grep -q "<!-- bump-bot-reviewer mode=shadow head=$HEAD prompt=0123456789ab model=p/m -->" &&
   grep -q 'POST repos/o/r/pulls/7/reviews' "$t/calls"; then
   ok "post: shadow posts a COMMENT review on the head commit, with the verdict and a marker"
 else fail "post: shadow"; fi
@@ -533,7 +548,7 @@ if REPO=o/r PR=7 WORK=$t/work MODE=live bash "$scripts/post.sh" >"$t/out" 2>&1 &
   [ "$(jq -r .event "$t/posted.json")" = REQUEST_CHANGES ] && [ "$(jq -r .commit_id "$t/posted.json")" = "$HEAD" ] &&
   jq -r .body "$t/posted.json" | grep -q 'dismiss this review' &&
   ! jq -r .body "$t/posted.json" | grep -q 'shadow' &&
-  jq -r .body "$t/posted.json" | grep -q "<!-- bump-bot-reviewer mode=live head=$HEAD -->"; then
+  jq -r .body "$t/posted.json" | grep -q "<!-- bump-bot-reviewer mode=live head=$HEAD prompt=0123456789ab model=p/m -->"; then
   ok "post: live posts CHANGES_REQUESTED as a REQUEST_CHANGES review, with a live marker"
 else fail "post: live CHANGES_REQUESTED"; fi
 

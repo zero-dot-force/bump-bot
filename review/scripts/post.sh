@@ -11,6 +11,9 @@
 # CHANGES_REQUESTED is posted as a REQUEST_CHANGES review, which keeps the
 # PR from merging on its own. A maintainer overrides it by dismissing it.
 #
+# The marker ends the body: mode, head commit, and $WORK/producer from
+# verdict.sh (#14), which only verdict.sh writes.
+#
 # Env: REPO, PR, WORK, MODE, GH_TOKEN.
 set -euo pipefail
 : "${REPO:?}" "${PR:?}" "${WORK:?}" "${MODE:?}"
@@ -59,7 +62,9 @@ head_sha=$(cat "$WORK/head_sha")
 # - code: a file name can't close its code span.
 # The JSON in <details> is safe as is: tojson writes one line, and a fence
 # closes only on a line of its own.
-body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" '
+producer=""
+[ ! -f "$WORK/producer" ] || producer=" $(head -n 1 "$WORK/producer")"
+body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" --arg producer "$producer" '
   def html: gsub("<(?<c>[A-Za-z/!?])"; "&lt;\(.c)");
   def md: gsub("\\\\"; "\\\\") | gsub("`"; "\\`");
   def fences: gsub("\r\n?"; "\n") | gsub("(?<a>(^|\n)[ \t]*)(?<f>[`~]{3})"; "\(.a)\\\(.f)");
@@ -71,7 +76,7 @@ body=$(jq -r --arg head "$head_sha" --arg lead "$lead" --arg mode "$MODE" '
      else "\n| Severity | Category | Finding |\n|---|---|---|\n"
        + ([.findings[] | "| \(.severity) | \(.category | cell) | \(.description | cell)\(if .file then " (`\(.file | code)\(if .line then ":\(.line)" else "" end)`)" else "" end) |"] | join("\n")) + "\n" end)
   + "\n<details><summary>Verdict JSON</summary>\n\n```json\n\(. | tojson)\n```\n</details>\n\n"
-  + "<!-- bump-bot-reviewer mode=\($mode) head=\($head) -->"' "$v")
+  + "<!-- bump-bot-reviewer mode=\($mode) head=\($head)\($producer) -->"' "$v")
 
 jq -n --arg body "$body" --arg sha "$head_sha" --arg event "$event" '{event: $event, commit_id: $sha, body: $body}' |
   gh api -X POST "repos/$REPO/pulls/$PR/reviews" --input - --jq .html_url

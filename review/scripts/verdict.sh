@@ -8,6 +8,11 @@
 # and nothing else that grants access: GitHub tokens are removed from its
 # environment.
 #
+# It also writes $WORK/producer, which post.sh puts in the review's marker
+# so each verdict can be traced to what produced it (#14): prompt=none for
+# a refusal, which asks no model; otherwise prompt=<a hash of the agent
+# and command that ran>, and model=<MODEL> when one is set.
+#
 # Exit code 0 isn't trusted. A run fails when its event stream has an
 # error, any tool ran, or there's no answer. An answer that isn't a valid
 # verdict gets one retry in the same session, told why it was refused.
@@ -34,6 +39,7 @@ if [ -s "$WORK/blockers" ]; then
     summary: "The evidence for this PR is incomplete, so it can'"'"'t be approved. A maintainer needs to review it.",
     findings: [split("\n")[] | select(length > 0) | {severity: "HIGH", category: "insufficient-evidence", description: .}]}' \
     "$WORK/blockers" >"$WORK/verdict.json"
+  echo "prompt=none" >"$WORK/producer"
   echo "not asking the model: $(head -n 1 "$WORK/blockers")"
   exit 0
 fi
@@ -44,6 +50,9 @@ mkdir -p "$run_dir/.opencode/agents" "$run_dir/.opencode/commands"
 cp "$here/opencode/agents/bump-bot-reviewer.md" "$run_dir/.opencode/agents/"
 cp "$here/opencode/commands/bump-bot.review.md" "$run_dir/.opencode/commands/"
 cp "$WORK/evidence.md" "$run_dir/evidence.md"
+prompt=$({ cat "$run_dir/.opencode/agents/bump-bot-reviewer.md"; printf '\0'
+  cat "$run_dir/.opencode/commands/bump-bot.review.md"; } | git hash-object --stdin | cut -c1-12)
+echo "prompt=$prompt${MODEL:+ model=$MODEL}" >"$WORK/producer"
 
 # opencode, with no GitHub or Actions credentials in reach. Stdin is
 # closed: opencode run waits on an open one.
