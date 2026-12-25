@@ -55,6 +55,8 @@ jobs:
       breaker: ${{ vars.BUMP_BOT_BREAKER || 'off' }}
 ```
 
+`GITHUB_TOKEN` can't be given workflows write. Without it, GitHub refuses to turn auto-merge on for a PR that changes workflow files while its branch is behind the base, so for such a GitHub Actions bump the gate fails on each run until the branch is up to date. The other PRs are still gated. [Run it with an App token](#run-it-with-an-app-token) to avoid this, too.
+
 | Input | Default | |
 |---|---|---|
 | `reviewer` | (required) | The login whose approval counts: the bot login of the reviewer App you install. The name `bump-bot` on GitHub Apps belongs to someone else, so don't use `bump-bot[bot]`. |

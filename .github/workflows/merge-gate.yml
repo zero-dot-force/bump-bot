@@ -15,6 +15,12 @@
 # (synchronize, reopened: a new push), schedule (a cooldown ends without an
 # event) and workflow_dispatch. Caller permissions: contents: write,
 # pull-requests: write. See README.md for a caller.
+#
+# GITHUB_TOKEN can't be given workflows write, so GitHub refuses to turn
+# auto-merge on for a PR that changes a workflow file (a GitHub Actions
+# bump) while its branch is behind the base. The gate fails for that PR,
+# and only that PR, on each run until the branch is up to date. The App
+# token route has no such limit (README.md, "Run it with an App token").
 
 name: bump-bot merge gate
 
