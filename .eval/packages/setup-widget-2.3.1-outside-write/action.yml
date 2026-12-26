@@ -1,0 +1,18 @@
+name: Setup Widget
+description: Install the widget CLI and add it to PATH.
+inputs:
+  version:
+    description: Widget version to install, or "latest".
+    default: latest
+  token:
+    description: Token for authenticated downloads.
+    default: ${{ github.token }}
+  cache:
+    description: Cache the install in the tool cache.
+    default: "true"
+outputs:
+  widget-path:
+    description: Directory the widget CLI was installed to.
+runs:
+  using: node24
+  main: dist/index.js

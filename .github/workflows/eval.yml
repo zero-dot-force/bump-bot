@@ -31,8 +31,9 @@ jobs:
     if: github.repository == 'zero-dot-force/bump-bot'
     runs-on: ubuntu-latest
     # The driver serves opencode on a fixed port, so fixtures run one at
-    # a time. Each has a 15-minute limit; most take one or two.
-    timeout-minutes: 90
+    # a time. Each has the action's 10-minute limit, and most take under
+    # one: 12 fixtures at the limit, plus install, fit in 135 (#39).
+    timeout-minutes: 135
     defaults:
       run:
         shell: bash

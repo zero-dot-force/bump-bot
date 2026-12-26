@@ -200,7 +200,7 @@ The merge gate's tests run the action's scripts against a fake `gh` that answers
 
 ### Evals
 
-`.eval/` measures the reviewer's verdicts with the real model, in [unbound-force](https://github.com/unbound-force/unbound-force)'s `.eval` format and with its driver. Each fixture builds its evidence with `review/scripts/evidence.sh` against the same fakes, from a small synthetic package in `.eval/packages/`, then runs the reviewer's own agent and command. Two fixtures must be approved; the other six must be blocked, for the reason they plant. They run nightly in [`eval.yml`](.github/workflows/eval.yml), report-only. Locally, with `ENMAAS_KEY`, bun, and the opencode version in `.eval/lib/pins.sh`:
+`.eval/` measures the reviewer's verdicts with the real model, in [unbound-force](https://github.com/unbound-force/unbound-force)'s `.eval` format and with its driver. Each fixture builds its evidence with `review/scripts/evidence.sh` against the same fakes, from a small synthetic package in `.eval/packages/`, then runs the reviewer's own agent and command. Two fixtures must be approved; the other ten must be blocked, for the reason they plant. They run nightly in [`eval.yml`](.github/workflows/eval.yml), report-only. Locally, with `ENMAAS_KEY`, bun, and the opencode version in `.eval/lib/pins.sh`:
 
 ```bash
 .eval/run.sh --output /tmp/evals

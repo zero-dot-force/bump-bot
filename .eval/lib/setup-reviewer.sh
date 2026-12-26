@@ -10,7 +10,8 @@
 #    directory: the agent, the command and evidence.md, nothing else.
 #
 # case/ holds:
-#   case.env      REPO, PR, HEAD (the PR's head commit)
+#   case.env      REPO, PR, HEAD (the PR's head commit), and optionally
+#                 BUDGET_PACKAGE, to make a cut (see below)
 #   pr.json       the PR as `gh api repos/REPO/pulls/PR` returns it
 #   commit.txt    the head commit's message, with Dependabot's metadata
 #   pr.diff       the PR's diff
@@ -47,8 +48,11 @@ while read -r id dir; do
   cp -R "$eval_dir/$dir" "$fake/pkg/$id"
 done <"$c/packages.txt"
 
+# A case may lower BUDGET_PACKAGE to make a cut without a 200 KB package
+# (#39). Unset, evidence.sh keeps production's default.
 PATH="$fake/bin:$PATH" FAKE=$fake GIT=fakegit CURL=fakecurl GO=fakego \
   REPO=$REPO PR=$PR WORK=$fake/work CLONE=$fake/clone \
+  BUDGET_PACKAGE=${BUDGET_PACKAGE:-} \
   bash "$root/review/scripts/evidence.sh" >&2
 
 cd "$EVAL_WORKDIR"
