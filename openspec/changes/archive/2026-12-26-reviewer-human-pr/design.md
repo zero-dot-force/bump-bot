@@ -10,7 +10,8 @@ scenario "A human PR" predates that reading (#59).
 
 ### Goals
 
-- A THEN the App's own access can't satisfy.
+- RV-FR-001's human-PR scenario ends in a THEN that the App's own
+  write access can't satisfy.
 
 ### Non-Goals
 

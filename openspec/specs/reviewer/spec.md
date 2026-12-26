@@ -19,7 +19,9 @@ RV-FR-001. Where a repository requires an approving review, the reviewer's live 
 #### Scenario: A human PR
 - **GIVEN** the same repository
 - **WHEN** a person opens a PR
-- **THEN** it still needs an approval from someone with write access, because the reviewer reviews only Dependabot PRs
+- **THEN** the reviewer posts no review on it, so the App's approval,
+  which would count, never reaches it; the PR still needs an approval
+  from a person with write access
 
 ### Requirement: Select PRs that need a review
 
