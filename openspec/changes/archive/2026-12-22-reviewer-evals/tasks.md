@@ -16,8 +16,15 @@
 - [x] 3.1 `.github/workflows/eval.yml`: nightly and on demand, report-only.
 - [x] 3.2 CI's shellcheck covers `.eval/`; a test keeps the opencode pins equal.
 
-## 4. Verify
+## 4. Docs
 
-- [x] 4.1 Run every fixture's setup without a model and check its evidence.
-- [x] 4.2 Run all fixtures against the real model and report the results in the PR.
-- [x] 4.3 Constitution alignment, in proposal.md.
+- [x] 4.1 The README's "Evals" section, with the local run commands.
+- [x] 4.2 A tracking issue in unbound-force/website for the trust story
+  and a fixture-authoring tutorial: #862, filed on 2026-12-26, after
+  this change merged (#40). (Added 2026-12-26.)
+
+## 5. Verify
+
+- [x] 5.1 Run every fixture's setup without a model and check its evidence.
+- [x] 5.2 Run all fixtures against the real model and report the results in the PR.
+- [x] 5.3 Constitution alignment, in proposal.md.

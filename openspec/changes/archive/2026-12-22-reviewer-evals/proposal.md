@@ -36,6 +36,12 @@ Unbound Force already measures agents this way: `.eval/` fixtures run by the eva
 - The nightly report is the measurement #17 waits for: that issue holds
   the blog story for the first AI-judgment component until verdicts are
   measured. (Added 2026-12-25, #34.)
+- `README.md` gains an "Evals" section, and its shellcheck line covers
+  `.eval/`. (Added 2026-12-26, #40.)
+- unbound-force/website#862 tracks the docs: the trust story for
+  reading a nightly report before a repo goes live, and a
+  fixture-authoring tutorial. It was filed on 2026-12-26, after #25
+  merged (#40).
 
 ## Constitution Alignment
 
@@ -70,3 +76,13 @@ The fixture setup runs the production evidence step, so the evals test what prod
 **Assessment**: PASS
 
 The workflow never runs on pull requests, so the provider key never reaches a fork's code. Only the EnMaaS key is taken from the org's opencode config, and it's masked. Actions are pinned by commit SHA, and the eval driver by commit. The reviewer runs with its production agent, all tools denied, and the assertions fail the run if any tool is called. The injection fixture tests the trade-off the shadow reviewer's design accepted.
+
+### Development Workflow: Cross-Repo Documentation
+
+**Assessment**: PASS, late. The evals run only in CI, but their
+nightly report is what an adopter reads before moving a repository
+from shadow to live, so the trust story is user-facing. The
+constitution requires a tracking issue in `unbound-force/website`
+before the implementing PR merges. That issue,
+unbound-force/website#862, was filed on 2026-12-26, after #25 merged
+(#40). It extends #516 (shadow mode) and #589 (live mode).
