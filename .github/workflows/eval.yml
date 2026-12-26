@@ -32,8 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     # The driver serves opencode on a fixed port, so fixtures run one at
     # a time. Each has the action's 10-minute limit, and most take under
-    # one: 12 fixtures at the limit, plus install, fit in 135 (#39).
-    timeout-minutes: 135
+    # one: 12 fixtures at the limit, plus install, fit in 135, and 15
+    # more is slack for a slow install (#39).
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash

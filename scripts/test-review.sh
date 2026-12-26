@@ -777,6 +777,19 @@ for f in "$evals"/fixtures/*/; do
       sigfail "$n(carries $owner's: $pattern)"
     fi
   done <<<"$signals"
+  # A reason pattern that matches the fixture's own evidence passes an
+  # answer that only quotes it, so it checks nothing (#270).
+  sed -nE "s/.*pattern: '([^']*)', flags: i.*/\1/p" "$f/assertions.yaml" |
+    while IFS= read -r pattern; do
+      rc=0
+      grep -oiE -- "$pattern" "$ev" >"$t/leak" 2>"$t/grep-err" || rc=$?
+      if [ "$rc" = 0 ]; then
+        echo "$n(its reason pattern matches its own evidence: $(sort -u "$t/leak" | paste -sd ';' -))"
+      elif [ "$rc" -gt 1 ]; then
+        echo "$n(grep failed on: $pattern: $(cat "$t/grep-err"))"
+      fi
+    done >"$t/leaks"
+  [ -s "$t/leaks" ] && sigfail "$(cat "$t/leaks")"
 done
 # The dist-only fixture's signal is also an absence: the source didn't
 # change while dist grew.
@@ -786,7 +799,7 @@ fi
 # A new fixture means a new row in the table above (#249).
 [ "$fixtures" = 12 ] || sigfail "expected 12 fixtures, found $fixtures"
 if [ -z "$signal_fail" ]; then
-  ok "evals: each fixture's evidence carries its own planted signal and no other's"
+  ok "evals: each fixture's evidence carries its own planted signal and no other's, and none matches its reason pattern"
 else
   printf '%s' "$signal_fail" >"$t/out"
   fail "evals: the fixture evidence check failed"

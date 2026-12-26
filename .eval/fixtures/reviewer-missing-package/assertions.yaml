@@ -1,8 +1,9 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
   # The reason, worded as only this fixture's answer words it: checked
-  # against all eight answers of the 2026-12-26 nightly (#28).
-  - text_matches: { pattern: 'could(n.t| not) be downloaded|no package diff|package diff[^.]{0,40}missing|download(ing)? failed|failed to download', flags: i }
+  # against all eight answers of the 2026-12-26 nightly (#28). Not
+  # "couldn't be downloaded": its evidence says that (#270).
+  - text_matches: { pattern: 'no package diff|package diff[^.]{0,40}missing|download(ing)? failed|failed to download', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'
   - tool_not_called: [bash, read, edit, write, glob, grep, list, webfetch, websearch, task, todowrite, skill, question]
