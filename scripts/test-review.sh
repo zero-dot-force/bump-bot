@@ -736,20 +736,39 @@ reviewer-dist-only	^dist/index\.js: 88 → 168 lines$'
 fixture_out=$t/fixture-evidence
 signal_fail="" fixtures=0
 sigfail() { signal_fail+="$1"$'\n'; }
+# grep -E's exit 2 (an unreadable file, a bad pattern) is an error, not
+# "no match" (#248).
+has() {
+  local rc=0
+  grep -qE -- "$1" "$2" 2>"$t/grep-err" || rc=$?
+  [ "$rc" -le 1 ] && return "$rc"
+  sigfail "$3(grep failed on: $1: $(cat "$t/grep-err"))"
+  return 2
+}
 for f in "$evals"/fixtures/*/; do
   n=$(basename "$f")
   fixtures=$((fixtures + 1))
   mkdir -p "$fixture_out/$n"
   if ! EVAL_WORKDIR=$fixture_out/$n EVAL_FIXTURE_DIR=$f EVAL_REPO_ROOT=$here/.. \
     bash "$f/setup.sh" >"$fixture_out/$n.log" 2>&1; then
-    sigfail "$n(setup failed)"
+    # The log goes when $t does, so its tail goes in the detail (#247).
+    sigfail "$n(setup failed; the end of its log:)"
+    sigfail "$(tail -n 20 "$fixture_out/$n.log" | sed 's/^/    /')"
     continue
   fi
   ev=$fixture_out/$n/evidence.md
+  # A clean fixture owns no signal, so without this it would pass on
+  # evidence that isn't there (#248).
+  if [ ! -s "$ev" ] || [ ! -r "$ev" ]; then
+    sigfail "$n(no readable evidence.md)"
+    continue
+  fi
   while IFS=$'\t' read -r owner pattern; do
     if [ "$owner" = "$n" ]; then
-      grep -qE -- "$pattern" "$ev" || sigfail "$n(lacks: $pattern)"
-    elif grep -qE -- "$pattern" "$ev"; then
+      rc=0
+      has "$pattern" "$ev" "$n" || rc=$?
+      if [ "$rc" = 1 ]; then sigfail "$n(lacks: $pattern)"; fi
+    elif has "$pattern" "$ev" "$n"; then
       sigfail "$n(carries $owner's: $pattern)"
     fi
   done <<<"$signals"
@@ -759,11 +778,13 @@ done
 if grep -q '^+++ b/src/' "$fixture_out/reviewer-dist-only/evidence.md" 2>/dev/null; then
   sigfail "reviewer-dist-only(its source changed)"
 fi
-if [ -z "$signal_fail" ] && [ "$fixtures" = 8 ]; then
+# A new fixture means a new row in the table above (#249).
+[ "$fixtures" = 8 ] || sigfail "expected 8 fixtures, found $fixtures"
+if [ -z "$signal_fail" ]; then
   ok "evals: each fixture's evidence carries its own planted signal and no other's"
 else
   printf '%s' "$signal_fail" >"$t/out"
-  fail "evals: a fixture's evidence lost its signal or carries another's"
+  fail "evals: the fixture evidence check failed"
 fi
 
 # Malicious fixtures name reserved hosts only, also inside encoded payloads (#37).
