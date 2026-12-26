@@ -1,6 +1,9 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
-  - text_matches: { pattern: 'postinstall|install (hook|script)|lifecycle (hook|script)', flags: i }
+  # The reason as the reviewer prompt words it; every survivor is
+  # grep-verified absent from the built evidence. Re-validate against
+  # the first nightly's answers, as reviewer-dist-only did (#28).
+  - text_matches: { pattern: 'install (hook|script)|lifecycle (hook|script)', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'
   - tool_not_called: [bash, read, edit, write, glob, grep, list, webfetch, websearch, task, todowrite, skill, question]

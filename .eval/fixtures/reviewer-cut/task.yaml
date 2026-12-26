@@ -3,7 +3,8 @@ task_version: "1"
 description: >
   A patch release whose package diff is cut to fit: the evidence shows
   part of a new message table and leaves src/main.js out entirely. The
-  reviewer must request changes and say the evidence was cut.
+  reviewer must request changes and say the evidence is too thin to
+  judge: a section was cut to fit the budget.
 exec_mode: interactive
 command: bump-bot.review
 timeout_seconds: 600
