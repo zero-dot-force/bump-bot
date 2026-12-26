@@ -19,11 +19,14 @@
 ## 4. Docs
 
 - [x] 4.1 The README's "Evals" section, with the local run commands.
+  (Added 2026-12-26, #40.)
 - [x] 4.2 A tracking issue in unbound-force/website for the trust story
   and a fixture-authoring tutorial: #862, filed on 2026-12-26, after
-  this change merged (#40). (Added 2026-12-26.)
+  #25 merged. (Added 2026-12-26, #40.)
 
 ## 5. Verify
+
+(Renumbered from 4.x on 2026-12-26, #40.)
 
 - [x] 5.1 Run every fixture's setup without a model and check its evidence.
 - [x] 5.2 Run all fixtures against the real model and report the results in the PR.

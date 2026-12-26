@@ -41,7 +41,7 @@ Unbound Force already measures agents this way: `.eval/` fixtures run by the eva
 - unbound-force/website#862 tracks the docs: the trust story for
   reading a nightly report before a repo goes live, and a
   fixture-authoring tutorial. It was filed on 2026-12-26, after #25
-  merged (#40).
+  merged. (Added 2026-12-26, #40.)
 
 ## Constitution Alignment
 
@@ -85,4 +85,5 @@ from shadow to live, so the trust story is user-facing. The
 constitution requires a tracking issue in `unbound-force/website`
 before the implementing PR merges. That issue,
 unbound-force/website#862, was filed on 2026-12-26, after #25 merged
-(#40). It extends #516 (shadow mode) and #589 (live mode).
+(#40). It extends #516 (shadow mode) and #589 (live mode). Task 4.2
+records it.
