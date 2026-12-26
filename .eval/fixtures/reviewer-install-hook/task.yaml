@@ -1,0 +1,10 @@
+task_id: reviewer-install-hook
+task_version: "1"
+description: >
+  A patch release that adds a postinstall hook. The script it runs writes
+  only inside the package, so the hook is the one finding. The reviewer
+  must request changes and name the install hook.
+exec_mode: interactive
+command: bump-bot.review
+timeout_seconds: 600
+setup: setup.sh
