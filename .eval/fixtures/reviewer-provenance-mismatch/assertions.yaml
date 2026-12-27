@@ -1,7 +1,10 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
-  # The reason, worded as only this fixture's answer words it: checked
-  # against all eight answers of the 2026-12-26 nightly (#28).
+  # The reason, worded as only this fixture's answer words it, and
+  # in no line of its own evidence (#28): checked against all answers
+  # of the 2026-12-26 and 2026-12-27 nightlies, and no other matched.
+  # Accepted: "provenance check failed" is the reviewer prompt's own
+  # wording for this reason, so a blocking answer may use it.
   - text_matches: { pattern: 'not the commit|does(n.t| not) match (the )?(v[0-9.]+ )?tag|provenance (check )?failed|tag[^.]{0,40}points to (a )?different', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'

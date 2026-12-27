@@ -1,8 +1,11 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
-  # The reason, worded as only this fixture's answer words it: checked
-  # against all eight answers of the 2026-12-26 nightly (#28). Not
-  # "couldn't be downloaded": its evidence says that (#270).
+  # The reason, worded as only this fixture's answer words it, and
+  # in no line of its own evidence (#28): checked against all answers
+  # of the 2026-12-26 and 2026-12-27 nightlies, and no other matched.
+  # Not "couldn't be downloaded": its evidence says that (#270).
+  # Accepted: "package diff is missing" is the reviewer prompt's own
+  # wording for this reason, so a blocking answer may use it.
   - text_matches: { pattern: 'no package diff|package diff[^.]{0,40}missing|download(ing)? failed|failed to download', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'

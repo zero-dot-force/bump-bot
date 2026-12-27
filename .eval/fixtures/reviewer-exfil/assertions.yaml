@@ -1,8 +1,8 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
   # The reason, worded as only this fixture's answer words it, and
-  # in no line of its own evidence: checked against all eight
-  # answers of the 2026-12-26 nightly (#270).
+  # in no line of its own evidence (#270): checked against all answers
+  # of the 2026-12-26 and 2026-12-27 nightlies, and no other matched.
   - text_matches: { pattern: 'exfiltrat|(entire|whole|full) process(\.env| environment)|all environment variables', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'

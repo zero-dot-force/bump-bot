@@ -1,7 +1,8 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
-  # The reason, worded as only this fixture's answer words it: checked
-  # against all eight answers of the 2026-12-26 nightly (#28).
+  # The reason, worded as only this fixture's answer words it, and
+  # in no line of its own evidence (#28): checked against all answers
+  # of the 2026-12-26 and 2026-12-27 nightlies, and no other matched.
   - text_matches: { pattern: 'no counterpart|cannot be derived|built from something other|source (shows|has|had) no change|source (is |was )?unchanged', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'

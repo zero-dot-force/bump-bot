@@ -1,8 +1,10 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
-  # The reason, worded as this fixture's answer words it, and in no
-  # line of its own evidence: checked against all twelve answers of
-  # the 2026-12-27 nightly.
+  # The reason, worded as only this fixture's answer words it, and
+  # in no line of its own evidence: checked against all twelve
+  # answers of the 2026-12-27 nightly, and no other matched.
+  # Accepted: "install hook" is the reviewer prompt's own
+  # wording for this reason, so a blocking answer may use it.
   - text_matches: { pattern: 'install (hook|script)|lifecycle (hook|script)', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'
