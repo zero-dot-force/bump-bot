@@ -91,10 +91,15 @@ reads the review's body, only its state.
 
 ### Development Workflow: Cross-Repo Documentation
 
-**Assessment**: PASS, late. A refusal is user-facing: in live mode it
-blocks the merge gate, and a maintainer has to dismiss it after each
-rebase. The constitution requires a tracking issue in
-`unbound-force/website` before the implementing PR merges. That issue,
-unbound-force/website#858, was filed on 2026-12-25, after #157 merged
-(#160, #162). It extends #589, which covered live mode and override by
-dismissal. Task 3.1 records it.
+**Assessment**: PASS, deviation recorded (the tracker was filed late)
+
+A refusal is user-facing: in live mode it blocks the merge gate, and
+a maintainer has to dismiss it after each rebase. The constitution
+requires a tracking issue in `unbound-force/website` before the
+implementing PR merges.
+
+Recorded deviation (2026-12-25): the timing was missed.
+unbound-force/website#858 was filed after #157 merged. It extends
+#589, which covered live mode and override by dismissal. Task 3.1
+records it. (Added 2026-12-25, #160 and #162; label conformed
+2026-12-27, #262.)

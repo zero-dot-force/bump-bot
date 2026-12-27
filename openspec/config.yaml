@@ -18,6 +18,14 @@ schema: spec-driven
 #       - Always state what is out of scope
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
+rules:
+  specs:
+    # Settled in #238. This supersedes the learning
+    # openspec-20261225T173057's "None." headings.
+    - >-
+      Leave an empty delta section out. Don't add a MODIFIED or
+      REMOVED Requirements heading that says only "None.", even in a
+      delta with an allocation header.
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.

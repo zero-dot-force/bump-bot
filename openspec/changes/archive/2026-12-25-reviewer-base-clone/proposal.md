@@ -82,9 +82,13 @@ removed, so no later PR reads a partial one.
 
 ### Development Workflow: Cross-Repo Documentation
 
-**Assessment**: PASS, late. The change alters the evidence adopters see
-in posted reviews, so the constitution requires a tracking issue in
-`unbound-force/website` before the implementing PR merges. That issue,
-unbound-force/website#860, was filed on 2026-12-25, after #228 merged
-(#232). It refines #516, which covered the evidence step. Task 3.1
-records it.
+**Assessment**: PASS, deviation recorded (the tracker was filed late)
+
+The change alters the evidence adopters see in posted reviews, so
+the constitution requires a tracking issue in `unbound-force/website`
+before the implementing PR merges.
+
+Recorded deviation (2026-12-25): the timing was missed.
+unbound-force/website#860 was filed after #228 merged. It refines
+#516, which covered the evidence step. Task 3.1 records it. (Added
+2026-12-25, #232; label conformed 2026-12-27, #262.)

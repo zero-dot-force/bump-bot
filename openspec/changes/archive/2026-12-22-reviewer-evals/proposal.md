@@ -41,7 +41,8 @@ Unbound Force already measures agents this way: `.eval/` fixtures run by the eva
 - unbound-force/website#862 tracks the docs: the trust story for
   reading a nightly report before a repo goes live, and a
   fixture-authoring tutorial. It was filed on 2026-12-26, after #25
-  merged. (Added 2026-12-26, #40.)
+  merged. (Added 2026-12-26, #40.) Jay Flowers owns it. (Added
+  2026-12-27, #261.)
 
 ## Constitution Alignment
 
@@ -79,11 +80,15 @@ The workflow never runs on pull requests, so the provider key never reaches a fo
 
 ### Development Workflow: Cross-Repo Documentation
 
-**Assessment**: PASS, late. The evals run only in CI, but their
-nightly report is what an adopter reads before moving a repository
-from shadow to live, so the trust story is user-facing. The
-constitution requires a tracking issue in `unbound-force/website`
-before the implementing PR merges. That issue,
-unbound-force/website#862, was filed on 2026-12-26, after #25 merged
-(#40). It extends #516 (shadow mode) and #589 (live mode). Task 4.2
-records it.
+**Assessment**: PASS, deviation recorded (the tracker was filed late)
+
+The evals run only in CI, but their nightly report is what an
+adopter reads before moving a repository from shadow to live, so the
+trust story is user-facing. The constitution requires a tracking
+issue in `unbound-force/website` before the implementing PR merges.
+
+Recorded deviation (2026-12-26): the timing was missed.
+unbound-force/website#862 was filed after #25 merged. It extends
+#516 (shadow mode) and #589 (live mode). Task 4.2 records it, and
+Jay Flowers owns it. (Added 2026-12-26, #40; label conformed and
+owner added 2026-12-27, #262, #268 and #261.)

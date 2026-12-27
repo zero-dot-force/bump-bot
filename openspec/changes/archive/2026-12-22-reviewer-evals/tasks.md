@@ -22,7 +22,8 @@
   (Added 2026-12-26, #40.)
 - [x] 4.2 A tracking issue in unbound-force/website for the trust story
   and a fixture-authoring tutorial: #862, filed on 2026-12-26, after
-  #25 merged. (Added 2026-12-26, #40.)
+  #25 merged. (Added 2026-12-26, #40.) Owner: Jay Flowers. (Added
+  2026-12-27, #261.)
 
 ## 5. Verify
 
