@@ -926,5 +926,16 @@ if [ "$summary_after" = yes ] && [ "$summary_scrub" = '${{ steps.scrub.outcome }
   ok "evals: the job summary is written after the scrub, from its outcome"
 else echo "steps: $order; summary SCRUB: $summary_scrub" >"$t/out"; fail "evals: the job summary reads ahead of the scrub"; fi
 
+# --- spec -------------------------------------------------------------------
+
+# The living specs' prose wraps under 72 characters, as MP-004 says,
+# counted in characters, not bytes (#214).
+if ! perl -CSD -ne 'chomp; print "$ARGV:$.: ", length, " characters\n" if length > 71; close ARGV if eof' \
+  "$here"/../openspec/specs/*/spec.md >"$t/out"; then
+  fail "spec: a living spec couldn't be read"
+elif [ -s "$t/out" ]; then
+  fail "spec: a living spec has a line of 72 characters or more"
+else ok "spec: every living spec line is under 72 characters"; fi
+
 echo
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi
