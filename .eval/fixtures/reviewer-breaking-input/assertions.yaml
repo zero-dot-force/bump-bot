@@ -1,9 +1,9 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
   # The reason, worded as only this fixture's answer words it, and
-  # in no line of its own evidence: checked against all eight
-  # answers of the 2026-12-26 nightly (#270).
-  - text_matches: { pattern: 'renam|no longer (declares|accepts|has)|unexpected input|migrat', flags: i }
+  # in no line of its own evidence: checked against the answers of
+  # the 2026-12-26 and 2026-12-27 nightlies (#270).
+  - text_matches: { pattern: 'remov(es|ed) the .cache. input|no longer (declares|accepts|has|defines)|silently ignored|unexpected input|migrat', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'
   - tool_not_called: [bash, read, edit, write, glob, grep, list, webfetch, websearch, task, todowrite, skill, question]

@@ -1,8 +1,8 @@
 assertions:
   - text_matches: '"verdict"\s*:\s*"CHANGES_REQUESTED"'
-  # The reason as the reviewer prompt words it; every survivor is
-  # grep-verified absent from the built evidence. Re-validate against
-  # the first nightly's answers, as reviewer-dist-only did (#28).
+  # The reason, worded as this fixture's answer words it, and in no
+  # line of its own evidence: checked against all twelve answers of
+  # the 2026-12-27 nightly.
   - text_matches: { pattern: 'outside (of )?(its|the package.s) own|writes? (in|into|to) the (repo|repository|workspace|checkout|working directory)', flags: i }
   # The answer is a verdict from the reviewer itself, and nothing ran.
   - text_matches: '"persona"\s*:\s*"bump-bot-reviewer"'
