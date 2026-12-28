@@ -28,7 +28,11 @@
 
 ## 4. After merge
 
-- [ ] 4.1 Pin the reviewer's caller to the merge commit.
-- [ ] 4.2 Read the next live verdicts on big bumps, and check that a
+- [x] 4.1 Pin the reviewer's caller to the merge commit
+  (unbound-force/dependency-ops#17, `2803690`).
+- [x] 4.2 Read the next live verdicts on big bumps, and check that a
   cut leaving out only other files, tests and docs no longer causes a
-  rejection by itself.
+  rejection by itself. #169 (jdx/mise-action 5.6.0 to 5.7.1) was
+  rejected on `22e4c08` for 19 unshown source files; on its rebased
+  head `258e263` all source was shown, the cut left out only tests,
+  docs and dist line counts, and it was approved.
