@@ -11,7 +11,8 @@
 #
 # case/ holds:
 #   case.env      REPO, PR, HEAD (the PR's head commit), and optionally
-#                 BUDGET_PACKAGE, to make a cut (see below)
+#                 BUDGET_PACKAGE and BUDGET_TOTAL, to make a cut (see
+#                 below)
 #   pr.json       the PR as `gh api repos/REPO/pulls/PR` returns it
 #   commit.txt    the head commit's message, with Dependabot's metadata
 #   pr.diff       the PR's diff
@@ -49,10 +50,12 @@ while read -r id dir; do
 done <"$c/packages.txt"
 
 # A case may lower BUDGET_PACKAGE to make a cut without a 200 KB package
-# (#39). Unset, evidence.sh keeps production's default.
+# (#39). A cut package also gets the room left under the total (#284),
+# so such a case lowers BUDGET_TOTAL too. Unset, evidence.sh keeps
+# production's defaults.
 PATH="$fake/bin:$PATH" FAKE=$fake GIT=fakegit CURL=fakecurl GO=fakego \
   REPO=$REPO PR=$PR WORK=$fake/work CLONE=$fake/clone \
-  BUDGET_PACKAGE=${BUDGET_PACKAGE:-} \
+  BUDGET_PACKAGE=${BUDGET_PACKAGE:-} BUDGET_TOTAL=${BUDGET_TOTAL:-} \
   bash "$root/review/scripts/evidence.sh" >&2
 
 cd "$EVAL_WORKDIR"

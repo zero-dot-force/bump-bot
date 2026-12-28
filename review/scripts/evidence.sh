@@ -29,6 +29,9 @@ GO=${GO:-go}
 BUDGET_TOTAL=${BUDGET_TOTAL:-}
 BUDGET_PR_DIFF=${BUDGET_PR_DIFF:-40000}
 BUDGET_CLAIMS=${BUDGET_CLAIMS:-16000}
+# Each package's source diff gets this much at first. A package cut at it
+# then gets the room the rest of the evidence left under the total (see
+# the join below), so the total, not this, bounds what the model reads.
 BUDGET_PACKAGE=${BUDGET_PACKAGE:-200000}
 BUDGET_USAGE=${BUDGET_USAGE:-30000}
 BUDGET_BULKY_STAT=${BUDGET_BULKY_STAT:-16000}
@@ -121,33 +124,43 @@ mkdir -p "$S"
   cut_to "$WORK/pr.diff" "$BUDGET_PR_DIFF" | fence diff
 } >"$S/3-pr-diff.md"
 
+# Tier labels, in order. pkg_order prints the tier's number.
+TIERS="entry point,source,other,tests,documentation"
+
 # pkg_order [ENTRY]: read changed paths on stdin and print "TIER<tab>PATH",
 # ordered by what runs, so a cut drops what matters least:
 #   1 entry point: ENTRY, or action.yml at the package's root
 #   2 source: everything not below
-#   3 tests: test and e2e directories, *_test.go, *.test.js and the like
-#   4 documentation: docs/ and adr/ directories, and README, CHANGELOG,
+#   3 other: what runs only when the code uses it. Dependency lockfiles
+#     (aube-lock.yaml, mise.lock, Cargo.lock and the like; the bulky
+#     ones get line counts below), and in a Go module every file that
+#     isn't part of its Go build: a consumer compiles only .go files
+#     (and cgo and assembly sources) and go.mod, so scripts, configs and
+#     the like run only if go:embed or the code reads them
+#   4 tests: test and e2e directories, *_test.go, *.test.js and the like
+#   5 documentation: docs/ and adr/ directories, and README, CHANGELOG,
 #     LICENSE and the like at the root
 # Nothing is dropped here: tiers only decide the order.
 pkg_order() {
-  awk -v entry="${1:-}" '
+  awk -v entry="${1:-}" -v eco="$eco" '
     {
       t = 2
       if ($0 == entry || $0 ~ /^action\.ya?ml$/) t = 1
-      else if ($0 ~ /(^|\/)(docs?|adrs?)\// || $0 ~ /^(README|CHANGELOG|CHANGES|HISTORY|LICENSE|LICENCE|NOTICE|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)([.][^\/]*)?$/) t = 4
-      else if ($0 ~ /(^|\/)(tests?|__tests__|spec|e2e)\// || $0 ~ /_test\.[A-Za-z]+$/ || $0 ~ /\.(test|spec)\.[cm]?[jt]sx?$/) t = 3
+      else if ($0 ~ /(^|\/)(docs?|adrs?)\// || $0 ~ /^(README|CHANGELOG|CHANGES|HISTORY|LICENSE|LICENCE|NOTICE|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)([.][^\/]*)?$/) t = 5
+      else if ($0 ~ /(^|\/)(tests?|__tests__|spec|e2e)\// || $0 ~ /_test\.[A-Za-z]+$/ || $0 ~ /\.(test|spec)\.[cm]?[jt]sx?$/) t = 4
+      else if ($0 ~ /(^|\/)[^\/]+[-.]lock(\.(ya?ml|json|toml))?$/ || $0 ~ /\.lockb$/ || $0 ~ /(^|\/)go\.work\.sum$/) t = 3
+      else if (eco == "go_modules" && $0 !~ /(^|\/)go\.mod$/ && $0 !~ /\.(go|c|h|s|S|sx|cc|cpp|cxx|hh|hpp|hxx|m|f|F|for|f90|syso|swig|swigcxx)$/) t = 3
       print t "\t" $0
     }' | LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2
 }
 
-# pkg_diff OLD NEW NAME [ENTRY]: the diff of two unpacked package trees,
-# ordered by what runs (see pkg_order). A cut drops the end of that order
-# and lists every file it left out, so the reviewer can tell a cut that
-# only drops documentation from one that drops code. Generated, vendored
-# and license-metadata paths get line counts only: they can't be read in
-# this budget, and the reviewer is told so. ENTRY is the file the repo
-# calls, for a reusable workflow, relative to the trees.
-pkg_diff() {
+# pkg_prepare OLD NEW NAME [ENTRY]: inventory and diff two unpacked
+# package trees into $P, the package's own directory, for pkg_render.
+# The source diff is ordered by what runs (see pkg_order). Generated,
+# vendored and license-metadata paths get line counts only: they can't be
+# read in this budget, and the reviewer is told so. ENTRY is the file the
+# repo calls, for a reusable workflow, relative to the trees.
+pkg_prepare() {
   local old=$1 new=$2 name=$3 entry=${4:-} bulky='(^|/)(dist|node_modules|vendor|testdata|\.licenses)/|\.min\.js$|\.map$|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum)$'
   # The inventory below is one path per line, so a path with a newline or
   # another control character in it would be misread and never diffed: a
@@ -163,9 +176,7 @@ pkg_diff() {
     # the model can't be shown. A download that fails is disclosed to the
     # model instead (see MISSING below, and #154).
     echo "$name has file names with control characters in them (such as a newline), which the package diff can't show; this evidence is incomplete" >>"$WORK/blockers"
-    echo "### Source diff"
-    echo
-    echo "Not shown: the package has file names with control characters in them, so its files can't be listed reliably."
+    echo refused >"$P/kind"
     return 0
   fi
   # One checksum pass per tree, so only changed files cost a process each.
@@ -178,55 +189,82 @@ pkg_diff() {
     { if (!($0 in old) || old[$0] != sum) print; seen[$0] = 1 }
     END { for (f in old) if (!(f in seen)) print f }
   ' "$WORK/sums.old" "$WORK/sums.new" | LC_ALL=C sort >"$WORK/files.changed"
-  : >"$WORK/pkg.src.diff"
-  : >"$WORK/pkg.bulky.stat"
-  local f a b tier off size
+  : >"$P/src.diff"
+  : >"$P/bulky.stat"
+  local f a b tier off
   { grep -E "$bulky" "$WORK/files.changed" || true; } >"$WORK/files.bulky"
   { grep -vE "$bulky" "$WORK/files.changed" || true; } | pkg_order "$entry" >"$WORK/files.src"
   while IFS= read -r f; do
     a=$( [ -f "$old/$f" ] && wc -l <"$old/$f" | tr -d ' ' || echo 0)
     b=$( [ -f "$new/$f" ] && wc -l <"$new/$f" | tr -d ' ' || echo 0)
-    echo "$f: $a → $b lines" >>"$WORK/pkg.bulky.stat"
+    echo "$f: $a → $b lines" >>"$P/bulky.stat"
   done <"$WORK/files.bulky"
   # Note where each file's diff starts, so a cut can name what it dropped.
   # File names hold no control characters (refused above), so a tab
   # separates the fields safely.
-  : >"$WORK/pkg.src.index"
+  : >"$P/src.index"
   while IFS=$'\t' read -r tier f; do
-    off=$(wc -c <"$WORK/pkg.src.diff" | tr -d ' ')
-    printf '%s\t%s\t%s\n' "$off" "$tier" "$f" >>"$WORK/pkg.src.index"
-    diff -uN --label "a/$f" --label "b/$f" "$old/$f" "$new/$f" 2>/dev/null >>"$WORK/pkg.src.diff" || true
+    off=$(wc -c <"$P/src.diff" | tr -d ' ')
+    printf '%s\t%s\t%s\n' "$off" "$tier" "$f" >>"$P/src.index"
+    diff -uN --label "a/$f" --label "b/$f" "$old/$f" "$new/$f" 2>/dev/null >>"$P/src.diff" || true
   done <"$WORK/files.src"
+  echo diff >"$P/kind"
+}
+
+# pkg_render DIR BUDGET: the package diff pkg_prepare left in DIR, with
+# its source diff cut to BUDGET. A cut is followed by every file it left
+# out, by kind, so the reviewer can tell a cut that only drops
+# documentation from one that drops code. The list always names at least
+# the file the cut stopped in, however little of it was left out.
+pkg_render() {
+  local d=$1 budget=$2 size
+  case $(cat "$d/kind") in
+    refused)
+      echo "### Source diff"
+      echo
+      echo "Not shown: the package has file names with control characters in them, so its files can't be listed reliably."
+      return 0 ;;
+    diff) ;;
+    *) return 0 ;; # missing: the package's head says so
+  esac
   echo "### Source diff"
   echo
-  if [ -s "$WORK/pkg.src.diff" ]; then
-    echo "Ordered by what runs: the entry point (the action's action.yml, or the reusable workflow the repo calls), then source, then tests, then documentation."
+  if [ -s "$d/src.diff" ]; then
+    echo "Ordered by what runs: the entry point (the action's action.yml, or the reusable workflow the repo calls), then source, then other files (lockfiles, and in a Go module the files outside its Go build), then tests, then documentation."
     echo
-    cut_to "$WORK/pkg.src.diff" "$BUDGET_PACKAGE" | fence diff
-    size=$(wc -c <"$WORK/pkg.src.diff" | tr -d ' ')
-    if [ "$size" -gt "$BUDGET_PACKAGE" ]; then
+    cut_to "$d/src.diff" "$budget" | fence diff
+    size=$(wc -c <"$d/src.diff" | tr -d ' ')
+    if [ "$size" -gt "$budget" ]; then
       echo
       echo "### Left out by the cut"
       echo
-      awk -F'\t' -v b="$BUDGET_PACKAGE" '
-        $1 < b { part = $3; next }
-        { n[$2]++; total++ }
+      # A file's diff runs from its offset to the next file's. One the cut
+      # falls inside is partly shown; one that starts at or past the cut
+      # is not shown at all.
+      awk -F'\t' -v b="$budget" -v size="$size" -v tiers="$TIERS" -v list="$d/unshown" '
+        { off[NR] = $1 + 0; tier[NR] = $2; path[NR] = $3 }
         END {
-          if (part != "") print "The diff of " part " stops partway."
-          if (total) {
-            split("entry point,source,tests,documentation", label, ",")
-            s = ""
-            for (t = 1; t <= 4; t++) if (n[t]) s = s (s == "" ? "" : ", ") n[t] " " label[t]
-            print "These " total " changed files were not shown at all (" s "):"
+          split(tiers, label, ",")
+          printf "" >list
+          for (i = 1; i <= NR; i++) {
+            end = i < NR ? off[i + 1] : size
+            if (end <= b) continue
+            if (off[i] < b) {
+              print "The diff of " path[i] " stops partway. " (b - off[i]) " of its " (end - off[i]) " bytes are shown."
+              print label[tier[i]] " (partly shown): " path[i] >list
+              continue
+            }
+            n[tier[i]]++; total++
+            print label[tier[i]] ": " path[i] >list
           }
-        }' "$WORK/pkg.src.index"
-      awk -F'\t' -v b="$BUDGET_PACKAGE" '
-        BEGIN { split("entry point,source,tests,documentation", label, ",") }
-        $1 >= b { print label[$2] ": " $3 }' "$WORK/pkg.src.index" >"$WORK/pkg.unshown"
-      if [ -s "$WORK/pkg.unshown" ]; then
-        echo
-        cut_to "$WORK/pkg.unshown" "$BUDGET_UNSHOWN" | fence text
-      fi
+          if (total) {
+            s = ""
+            for (t = 1; t <= 5; t++) if (n[t]) s = s (s == "" ? "" : ", ") n[t] " " label[t]
+            print "These " total " changed files were not shown at all (" s "):"
+          } else print "No other changed file was left out:"
+        }' "$d/src.index"
+      echo
+      cut_to "$d/unshown" "$BUDGET_UNSHOWN" | fence text
     fi
   else
     echo "No source files changed."
@@ -234,7 +272,7 @@ pkg_diff() {
   echo
   echo "### Generated, vendored, test-data and license-metadata files (line counts only, not reviewed)"
   echo
-  if [ -s "$WORK/pkg.bulky.stat" ]; then cut_to "$WORK/pkg.bulky.stat" "$BUDGET_BULKY_STAT" | fence text; else echo "None changed."; fi
+  if [ -s "$d/bulky.stat" ]; then cut_to "$d/bulky.stat" "$BUDGET_BULKY_STAT" | fence text; else echo "None changed."; fi
 }
 
 usage_section() {
@@ -245,6 +283,46 @@ usage_section() {
   (cd "$CLONE" && grep -rnIF --exclude-dir=.git -- "$1" . 2>/dev/null || true) >"$WORK/usage.txt"
   if [ -s "$WORK/usage.txt" ]; then cut_to "$WORK/usage.txt" "$BUDGET_USAGE" | fence text; else echo "None found."; fi
 }
+
+# mod_dir MOD@VER: download a Go module and print its directory. On a
+# failure, print nothing, add the reason to $WORK/go.why, and return 1.
+# GOTOOLCHAIN=auto lets go fetch the newer toolchain a module's go line
+# asks for: with GOTOOLCHAIN=local, the runner's own Go failed every such
+# module (#284). A toolchain is itself a module from the proxy, and the
+# checksum database checks it as it checks the module, so that check is
+# pinned here: GOENV=off ignores any go env file, GOSUMDB names the
+# database, and the variables that exempt modules from it are cleared.
+# The download runs in an empty directory, so no go.mod or go.work
+# around it chooses the toolchain.
+mod_dir() {
+  local out dir why rc=0
+  mkdir -p "$WORK/gomod"
+  out=$(cd "$WORK/gomod" && GOENV=off GOWORK=off GOFLAGS=-mod=mod GOTOOLCHAIN=auto \
+    GOSUMDB=sum.golang.org GONOSUMDB='' GOPRIVATE='' GOINSECURE='' \
+    "$GO" mod download -json "$1" 2>"$WORK/go.err") || rc=$?
+  dir=$(jq -r '.Dir // empty' <<<"$out" 2>/dev/null || true)
+  if [ "$rc" = 0 ] && [ -n "$dir" ] && [ -d "$dir" ]; then
+    echo "$dir"
+    return 0
+  fi
+  # go reports a module's own failure in the JSON; anything else, such as
+  # a toolchain it couldn't fetch, goes to stderr.
+  why=$(jq -r '.Error // empty' <<<"$out" 2>/dev/null || true)
+  [ -n "$why" ] || why=$(grep -v '^[[:space:]]*$' "$WORK/go.err" | tail -n 1 || true)
+  [ -n "$why" ] || why="go exited with status $rc and said nothing"
+  # go's own errors start with the module and version; say them once.
+  case $why in "$1"*) ;; *) why="$1: $why" ;; esac
+  printf '%s\n' "$why" | LC_ALL=C tr -d '\000-\010\013-\037\177' >>"$WORK/go.why"
+  return 1
+}
+
+# Each package's parts go to its own directory under $PK: head.md (its
+# facts, or why it's missing), what pkg_prepare leaves for pkg_render,
+# and tail.md (how the repo uses it). They're joined once every
+# package's budget is known (see the join below).
+PK=$WORK/packages
+rm -rf "$PK"
+mkdir -p "$PK"
 
 n=0
 if [ "$eco" = github_actions ]; then
@@ -264,6 +342,9 @@ if [ "$eco" = github_actions ]; then
     tag=$(awk -v a="$action" '$1 == "+" && $2 == a {print $4; exit}' "$WORK/pins")
     [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ] || continue
     n=$((n + 1))
+    P=$PK/$(printf %03d "$n")
+    mkdir -p "$P"
+    echo missing >"$P/kind"
     owner_repo=$(cut -d/ -f1-2 <<<"$action")
     sub=$(cut -d/ -f3- <<<"$action")
     # A reusable workflow is pinned by its file, owner/repo/.github/
@@ -305,23 +386,22 @@ if [ "$eco" = github_actions ]; then
       [ -z "$sub" ] || echo "- The action lives in the subdirectory $sub/ of the repository."
       [ -z "$workflow" ] || echo "- This is a reusable workflow: the repo calls $workflow. It can run anything in $owner_repo, so the diff below covers the whole repository, starting with that file."
       echo
-      ok=true
-      for side in old new; do
-        sha=$old
-        [ $side = old ] || sha=$new
-        mkdir -p "$DL/$n.$side"
-        if ! "$CURL" -fsSL "https://codeload.github.com/$owner_repo/tar.gz/$sha" | tar -xz -C "$DL/$n.$side" --strip-components 1; then
-          ok=false
-        fi
-      done
-      if $ok; then
-        pkg_diff "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}" "$owner_repo@$new" "$workflow"
-      else
-        echo "MISSING: the package couldn't be downloaded, so it was not reviewed."
+    } >"$P/head.md"
+    ok=true
+    for side in old new; do
+      sha=$old
+      [ $side = old ] || sha=$new
+      mkdir -p "$DL/$n.$side"
+      if ! "$CURL" -fsSL "https://codeload.github.com/$owner_repo/tar.gz/$sha" | tar -xz -C "$DL/$n.$side" --strip-components 1; then
+        ok=false
       fi
-      echo
-      usage_section "$owner_repo"
-    } >"$S/4-pkg-$(printf %03d "$n").md"
+    done
+    if $ok; then
+      pkg_prepare "$DL/$n.old${sub:+/$sub}" "$DL/$n.new${sub:+/$sub}" "$owner_repo@$new" "$workflow"
+    else
+      echo "MISSING: the package couldn't be downloaded, so it was not reviewed." >>"$P/head.md"
+    fi
+    { echo; usage_section "$owner_repo"; } >"$P/tail.md"
   done 3<"$WORK/actions"
 fi
 
@@ -344,6 +424,9 @@ if [ "$eco" = go_modules ]; then
     new=$(awk -v m="$mod" '$1 == "+" && $2 == m {print $3; exit}' "$WORK/mods")
     [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ] || continue
     n=$((n + 1))
+    P=$PK/$(printf %03d "$n")
+    mkdir -p "$P"
+    echo missing >"$P/kind"
     {
       echo "## Package $n: $mod"
       echo
@@ -351,16 +434,20 @@ if [ "$eco" = go_modules ]; then
       echo "- New version: $new"
       echo "- Provenance: the Go module proxy and checksum database vouch for both versions; \`go mod download\` fails on a mismatch."
       echo
-      old_dir=$(GOFLAGS=-mod=mod GOTOOLCHAIN=local "$GO" mod download -json "$mod@$old" 2>/dev/null | jq -r '.Dir // empty' || true)
-      new_dir=$(GOFLAGS=-mod=mod GOTOOLCHAIN=local "$GO" mod download -json "$mod@$new" 2>/dev/null | jq -r '.Dir // empty' || true)
-      if [ -n "$old_dir" ] && [ -n "$new_dir" ]; then
-        pkg_diff "$old_dir" "$new_dir" "$mod@$new"
-      else
+    } >"$P/head.md"
+    : >"$WORK/go.why"
+    if old_dir=$(mod_dir "$mod@$old") && new_dir=$(mod_dir "$mod@$new"); then
+      pkg_prepare "$old_dir" "$new_dir" "$mod@$new"
+    else
+      {
         echo "MISSING: the module couldn't be downloaded, so it was not reviewed."
-      fi
-      echo
-      usage_section "$mod"
-    } >"$S/4-pkg-$(printf %03d "$n").md"
+        echo
+        echo "\`go mod download\` gave this reason:"
+        echo
+        cut_to "$WORK/go.why" 2000 | fence text
+      } >>"$P/head.md"
+    fi
+    { echo; usage_section "$mod"; } >"$P/tail.md"
   done 3<"$WORK/modlist"
 fi
 
@@ -370,9 +457,6 @@ if [ "$n" = 0 ]; then
   echo "MISSING: no changed $eco dependency could be read from the PR diff, so no package was reviewed." >>"$S/4-pkg-000.md"
 fi
 
-# Join the sections, then hold the total to the budget. The facts and the
-# PR diff come first, so a cut only ever drops package detail.
-for f in "$S"/*.md; do cat "$f"; echo; done >"$WORK/evidence.full.md"
 # The default total scales with the package count so grouped updates do
 # not lose their later packages to one tail cut: 60000 covers the fixed
 # sections (facts, claims, PR diff) and each package gets 300000, its
@@ -388,6 +472,65 @@ else
   if [ "$packages" -le 0 ]; then packages=1; fi
   total=$((60000 + packages * 300000))
   if [ "$total" -gt 660000 ]; then total=660000; fi
+fi
+
+# join_sections OUT: build each package's section at the budget in its
+# budget file, then join every section, in order, into OUT.
+join_sections() {
+  local d
+  for d in "$PK"/*/; do
+    d=${d%/}
+    [ -d "$d" ] || continue # no packages: the glob stays unexpanded
+    { cat "$d/head.md"; pkg_render "$d" "$(cat "$d/budget")"; cat "$d/tail.md"; } >"$S/4-pkg-${d##*/}.md"
+  done
+  for f in "$S"/*.md; do cat "$f"; echo; done >"$1"
+}
+
+# First every package's source diff gets BUDGET_PACKAGE. A package that
+# big is often the only one in its PR, or sits next to small ones, and
+# then most of the total goes unused while the reviewer is told code was
+# left out (#284). So the room left under the total goes to the packages
+# that were cut, shared evenly, none getting more than it needs. Each
+# keeps 2000 bytes of it back for the cut's own notes and fences. If the
+# evidence still comes out over the total, it's built at BUDGET_PACKAGE
+# after all. Either way the facts and the PR diff come first, so the
+# total's cut below only ever drops package detail.
+need=$WORK/budget.need
+: >"$need"
+for d in "$PK"/*/; do
+  d=${d%/}
+  [ -d "$d" ] || continue
+  echo "$BUDGET_PACKAGE" >"$d/budget"
+  if [ "$(cat "$d/kind")" = diff ]; then
+    size=$(wc -c <"$d/src.diff" | tr -d ' ')
+    [ "$size" -le "$BUDGET_PACKAGE" ] || echo "${d##*/} $((size - BUDGET_PACKAGE))" >>"$need"
+  fi
+done
+join_sections "$WORK/evidence.full.md"
+size=$(wc -c <"$WORK/evidence.full.md" | tr -d ' ')
+room=$((total - size - 2000 * $(wc -l <"$need")))
+if [ -s "$need" ] && [ "$room" -gt 0 ]; then
+  # Fill the smallest needs first, so what one doesn't take goes on to
+  # the next.
+  sort -k2,2n "$need" | awk -v room="$room" '
+    { id[NR] = $1; want[NR] = $2 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        share = int(room / (NR - i + 1))
+        give = want[i] < share ? want[i] : share
+        print id[i], give
+        room -= give
+      }
+    }' | while read -r id give; do
+    echo $((BUDGET_PACKAGE + give)) >"$PK/$id/budget"
+  done
+  join_sections "$WORK/evidence.shared.md"
+  if [ "$(wc -c <"$WORK/evidence.shared.md" | tr -d ' ')" -le "$total" ]; then
+    mv "$WORK/evidence.shared.md" "$WORK/evidence.full.md"
+  else
+    for d in "$PK"/*/; do echo "$BUDGET_PACKAGE" >"${d%/}/budget"; done
+    join_sections "$WORK/evidence.full.md"
+  fi
 fi
 cut_to "$WORK/evidence.full.md" "$total" >"$EV"
 echo "$head_sha" >"$WORK/head_sha"

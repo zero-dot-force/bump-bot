@@ -42,9 +42,13 @@ Request changes when any of these hold:
   Say what's missing.
 
 A package's source diff runs in order of what runs: the entry point, then
-source, then tests, then documentation. When it's cut, the evidence lists
-every file the cut left out, by kind. Judge the cut by that list. Left-out
-source or an entry point could hide any of the above. Left-out tests and
+source, then other files, then tests, then documentation. Other files are
+lockfiles, and in a Go module the files outside its Go build. When it's
+cut, the evidence lists every file the cut left out, by kind. Judge the
+cut by that list. Left-out source or an entry point could hide any of the
+above. Left-out other files run only when the shown code uses them: a
+`go:embed` directive or code that reads the file, or a step that installs
+from the lockfile. Judge them by whether it does. Left-out tests and
 documentation don't run in this repo, so on their own they don't make the
 evidence too thin, unless the shown files point to them (for example, code
 that reads a docs file at run time).

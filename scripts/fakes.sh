@@ -15,6 +15,7 @@
 #                                            fails to clone.
 #   $FAKE/tags/<owner>_<repo>                git ls-remote --tags output
 #   $FAKE/pkg/<sha or version>/              package trees for curl and go
+#   $FAKE/pkg/<version>.go-version           the Go a module version needs
 # Point evidence.sh at them with GIT=fakegit CURL=fakecurl GO=fakego.
 
 # fake_api_path PATH: the file name, without .json, that answers `gh api
@@ -91,11 +92,23 @@ sha=${url##*/}
 tar -czf - -C "$FAKE/pkg" "$sha"
 EOF
 
-# go mod download -json MOD@VER: points at $FAKE/pkg/<VER>.
+# go mod download -json MOD@VER: points at $FAKE/pkg/<VER>. Fails as go
+# does, with the reason in the JSON's Error: when there's no such tree,
+# or when $FAKE/pkg/<VER>.go-version names the Go the version needs and
+# GOTOOLCHAIN=local forbids fetching it. Each call's GO* environment is
+# logged to $FAKE/go.env.
 cat >"$1/fakego" <<'EOF'
 #!/usr/bin/env bash
 v=${4##*@}
-[ -d "$FAKE/pkg/$v" ] || exit 1
+env | grep -E '^GO[A-Z0-9]*=' >"$FAKE/go.env" || true
+if [ -f "$FAKE/pkg/$v.go-version" ] && [ "${GOTOOLCHAIN:-}" = local ]; then
+  jq -n --arg e "$4 requires go >= $(cat "$FAKE/pkg/$v.go-version") (running go 1.26.0; GOTOOLCHAIN=local)" '{Error: $e}'
+  exit 1
+fi
+if [ ! -d "$FAKE/pkg/$v" ]; then
+  jq -n --arg e "$4: reading https://proxy.golang.org/$v.info: 404 Not Found" '{Error: $e}'
+  exit 1
+fi
 jq -n --arg d "$FAKE/pkg/$v" '{Dir: $d}'
 EOF
 

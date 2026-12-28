@@ -162,8 +162,9 @@ if evidence 7 && ev | grep -qF 'reusable workflow: the repo calls .github/workfl
   ok "evidence: a .yaml reusable workflow is treated like a .yml one"
 else fail "evidence: .yaml reusable workflow"; fi
 
-# The package diff runs in order of what runs: entry point, source, tests,
-# documentation. License metadata gets line counts only.
+# The package diff runs in order of what runs: entry point, source, other
+# files (lockfiles), tests, documentation. License metadata gets line
+# counts only.
 # line_of TEXT: the evidence line where TEXT first appears (0 when absent).
 line_of() { ev | grep -nF -- "$1" | head -1 | cut -d: -f1 | grep . || echo 0; }
 reset; actions_fixture
@@ -175,33 +176,62 @@ for side in $OLD $NEW; do
   printf 'test %s\n' "$side" >"$t/pkg/$side/__tests__/main.test.ts"
   printf 'lic %s\n' "$side" >"$t/pkg/$side/.licenses/npm/tr46.dep.yml"
   printf 'ci %s\n' "$side" >"$t/pkg/$side/.github/workflows/test.yml"
+  printf 'lock %s\n' "$side" >"$t/pkg/$side/aube-lock.yaml"
+  printf 'lock %s\n' "$side" >"$t/pkg/$side/mise.lock"
 done
 if evidence 7; then
   a=$(line_of '+++ b/action.yml'); g=$(line_of '+++ b/.github/workflows/test.yml')
   s=$(line_of '+++ b/src/main.ts'); x=$(line_of '+++ b/__tests__/main.test.ts')
   d=$(line_of '+++ b/docs/guide.md'); r=$(line_of '+++ b/README.md')
-  if [ "$a" -gt 0 ] && [ "$a" -lt "$g" ] && [ "$g" -lt "$s" ] && [ "$s" -lt "$x" ] && [ "$x" -lt "$d" ] && [ "$x" -lt "$r" ] &&
+  l=$(line_of '+++ b/aube-lock.yaml'); m=$(line_of '+++ b/mise.lock')
+  if [ "$a" -gt 0 ] && [ "$a" -lt "$g" ] && [ "$g" -lt "$s" ] && [ "$s" -lt "$l" ] && [ "$l" -lt "$m" ] && [ "$m" -lt "$x" ] &&
+    [ "$x" -lt "$d" ] && [ "$x" -lt "$r" ] &&
     ev | grep -qF '.licenses/npm/tr46.dep.yml: 1 → 1 lines' && ! ev | grep -qF '+++ b/.licenses/' &&
     ! ev | grep -qF 'Left out by the cut'; then
-    ok "evidence: the package diff runs entry point, source, tests, documentation; license metadata gets line counts"
-  else fail "evidence: package diff order (action=$a gh=$g src=$s test=$x docs=$d readme=$r)"; fi
+    ok "evidence: the package diff runs entry point, source, lockfiles, tests, documentation; license metadata gets line counts"
+  else fail "evidence: package diff order (action=$a gh=$g src=$s lock=$l/$m test=$x docs=$d readme=$r)"; fi
 else fail "evidence: package diff order"; fi
 
 # A cut lists every file it left out, by kind, and the one it stopped in.
-reset; actions_fixture
-mkdir -p "$t/pkg/"{$OLD,$NEW}/docs/adr
-for side in $OLD $NEW; do
-  printf 'big %s\n' "$side" >"$t/pkg/$side/src/big.ts"
-  for i in 1 2 3; do printf 'adr %s %s\n' "$i" "$side" >"$t/pkg/$side/docs/adr/000$i.md"; done
-done
-awk 'BEGIN { for (i = 0; i < 200; i++) print "export const x" i " = " i }' >>"$t/pkg/$NEW/src/big.ts"
-if BUDGET_PACKAGE=600 evidence 7 && ev | grep -qF '### Left out by the cut' &&
-  ev | grep -qF 'The diff of src/big.ts stops partway.' &&
+# The total is low too, so the room under it can't show the whole diff,
+# and the shared room never pushes the evidence over the total.
+big_fixture() {
+  mkdir -p "$t/pkg/"{$OLD,$NEW}/docs/adr
+  for side in $OLD $NEW; do
+    printf 'big %s\n' "$side" >"$t/pkg/$side/src/big.ts"
+    for i in 1 2 3; do printf 'adr %s %s\n' "$i" "$side" >"$t/pkg/$side/docs/adr/000$i.md"; done
+  done
+  awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) print "export const x" i " = " i }' >>"$t/pkg/$NEW/src/big.ts"
+}
+reset; actions_fixture; big_fixture 2000
+if BUDGET_PACKAGE=600 BUDGET_TOTAL=12000 evidence 7 && ev | grep -qF '### Left out by the cut' &&
+  ev | grep -qE '^The diff of src/big\.ts stops partway\. [0-9]+ of its [0-9]+ bytes are shown\.$' &&
   ev | grep -qF 'These 4 changed files were not shown at all (1 source, 3 documentation):' &&
   ev | grep -qxF 'source: src/main.ts' && ev | grep -qxF 'documentation: docs/adr/0003.md' &&
-  ! ev | grep -qxF 'source: src/big.ts'; then
+  ev | grep -qxF 'source (partly shown): src/big.ts' && ! ev | grep -qxF 'source: src/big.ts' &&
+  [ "$(wc -c <"$t/work/evidence.md")" -le 12000 ] && ! ev | grep -qF '[CUT: 12000 of'; then
   ok "evidence: a cut package diff names the files it left out, by kind"
 else fail "evidence: cut package diff names what it left out"; fi
+
+# A package over its own budget gets the room the rest of the evidence
+# left under the total, instead of a cut (#284).
+reset; actions_fixture; big_fixture 200
+if BUDGET_PACKAGE=600 evidence 7 && ev | grep -qF '+export const x199 = 199' &&
+  ev | grep -qF '+++ b/src/main.ts' && ev | grep -qF '+++ b/docs/adr/0003.md' &&
+  ! ev | grep -qF 'Left out by the cut' && ! ev | grep -qF '[CUT:'; then
+  ok "evidence: a package over its budget uses the room the total leaves"
+else fail "evidence: a package over its budget uses the room the total leaves"; fi
+
+# A cut that stops in the last file still lists it, so the reviewer
+# always sees what's missing, however little it is (#284).
+reset; actions_fixture
+awk 'BEGIN { for (i = 0; i < 2000; i++) print "export const y" i " = " i }' >>"$t/pkg/$NEW/src/main.ts"
+if BUDGET_PACKAGE=600 BUDGET_TOTAL=12000 evidence 7 && ev | grep -qF '### Left out by the cut' &&
+  ev | grep -qE '^The diff of src/main\.ts stops partway\. [0-9]+ of its [0-9]+ bytes are shown\.$' &&
+  ev | grep -qxF 'No other changed file was left out:' &&
+  ev | grep -qxF 'source (partly shown): src/main.ts'; then
+  ok "evidence: a cut inside the last file still lists that file"
+else fail "evidence: a cut inside the last file still lists that file"; fi
 
 # A reusable workflow's own file comes first, ahead of the repository's
 # other files, even ones that sort before it.
@@ -311,6 +341,18 @@ if evidence 7 && grep -q '## Package 1: actions/cache' "$t/work/evidence.md" &&
   ok "evidence: a grouped update's later packages are not cut by the total"
 else fail "evidence: group total"; fi
 
+# In a group, the packages that were cut share the room under the total,
+# and the evidence stays inside it. Both packages here have the same
+# diff, larger than the total, so each gets half of what's left.
+if BUDGET_PACKAGE=1000 BUDGET_TOTAL=200000 evidence 7; then
+  shown=$(ev | sed -n 's/^\[CUT: \([0-9]*\) of [0-9]* bytes shown.*/\1/p' | tr '\n' ' ')
+  read -r s1 s2 s3 <<<"$shown"
+  if [ -n "${s2:-}" ] && [ -z "${s3:-}" ] && [ "$s1" -gt 90000 ] && [ "$s1" = "$s2" ] &&
+    [ "$(wc -c <"$t/work/evidence.md")" -le 200000 ] && ! ev | grep -qF '[CUT: 200000 of'; then
+    ok "evidence: a group's cut packages share the room under the total"
+  else echo "shown: $shown" >"$t/out"; fail "evidence: a group's cut packages share the room"; fi
+else fail "evidence: a group's cut packages share the room"; fi
+
 reset; actions_fixture
 mkdir -p "$t/pkg/$NEW/dist"
 for i in $(seq 1 40); do printf 'x\ny\n' >"$t/pkg/$NEW/dist/file$i.js"; done
@@ -361,6 +403,48 @@ if evidence 10 && ev | grep -q '## Package 1: golang.org/x/net' && ev | grep -q 
   ev | grep -q '+package http // new' && ev | grep -q 'main.go:1:import "golang.org/x/net/http"'; then
   ok "evidence: a Go module update diffs the module and finds its imports"
 else fail "evidence: go modules"; fi
+
+# A Go consumer builds only a module's Go files and go.mod: its other
+# files follow the Go source, ahead of the tests.
+for v in v0.39.0 v0.40.0; do
+  mkdir -p "$t/pkg/$v/.opencode" "$t/pkg/$v/scripts"
+  printf 'module golang.org/x/net // %s\n' "$v" >"$t/pkg/$v/go.mod"
+  printf 'plugin %s\n' "$v" >"$t/pkg/$v/.opencode/a.ts"
+  printf 'echo %s\n' "$v" >"$t/pkg/$v/scripts/gen.sh"
+  printf 'package http // test %s\n' "$v" >"$t/pkg/$v/http/h_test.go"
+done
+if evidence 10; then
+  o=$(line_of '+++ b/.opencode/a.ts'); m=$(line_of '+++ b/go.mod'); h=$(line_of '+++ b/http/h.go')
+  g=$(line_of '+++ b/scripts/gen.sh'); x=$(line_of '+++ b/http/h_test.go')
+  if [ "$m" -gt 0 ] && [ "$m" -lt "$h" ] && [ "$h" -lt "$o" ] && [ "$o" -lt "$g" ] && [ "$g" -lt "$x" ]; then
+    ok "evidence: a Go module's diff runs its Go build first, then its other files, then tests"
+  else fail "evidence: Go module order (go.mod=$m h.go=$h opencode=$o gen=$g test=$x)"; fi
+else fail "evidence: Go module order"; fi
+
+# A version whose go line needs a newer Go than the runner's is still
+# downloaded: go may fetch that toolchain (#284).
+echo 1.27.4 >"$t/pkg/v0.40.0.go-version"
+if evidence 10 && ev | grep -q '+package http // new' && ! ev | grep -qF 'MISSING'; then
+  ok "evidence: a Go module that needs a newer Go is downloaded with it"
+else fail "evidence: a Go module that needs a newer Go"; fi
+
+# The download is checked against the checksum database whatever the
+# runner's environment says.
+if GOSUMDB=off GONOSUMDB='*' GOPRIVATE='*' GOINSECURE='*' GOFLAGS=-insecure GOTOOLCHAIN=local evidence 10 &&
+  grep -qxF 'GOSUMDB=sum.golang.org' "$t/go.env" && grep -qxF 'GONOSUMDB=' "$t/go.env" &&
+  grep -qxF 'GOPRIVATE=' "$t/go.env" && grep -qxF 'GOINSECURE=' "$t/go.env" &&
+  grep -qxF 'GOENV=off' "$t/go.env" && grep -qxF 'GOFLAGS=-mod=mod' "$t/go.env" &&
+  grep -qxF 'GOTOOLCHAIN=auto' "$t/go.env"; then
+  ok "evidence: a Go download can't be exempted from the checksum database"
+else cat "$t/go.env" >>"$t/out"; fail "evidence: Go download environment"; fi
+
+# A module that can't be downloaded says why (#284).
+rm -rf "${t:?}/pkg/v0.40.0"
+if evidence 10 && ev | grep -qF "MISSING: the module couldn't be downloaded, so it was not reviewed." &&
+  ev | grep -qxF 'golang.org/x/net@v0.40.0: reading https://proxy.golang.org/v0.40.0.info: 404 Not Found' &&
+  ev | grep -qF 'main.go:1:import "golang.org/x/net/http"'; then
+  ok "evidence: a Go module that can't be downloaded says why"
+else fail "evidence: Go download failure reason"; fi
 
 # A file name with a newline in it would be misread by the one-path-per-line
 # inventory and never diffed. The package is refused, and verdict.sh is
